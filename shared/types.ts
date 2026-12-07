@@ -122,17 +122,14 @@ export interface CardInfo {
   token: string;
   label: string;
   description: string;
-  /** Uppercase line at the top of the card. May contain {window}. */
-  defaultEyebrow: string;
-  /** Larger line under it. May contain the card's placeholders. */
+  /** Fixed title at the top of the card (New Movies / New Episodes add the live count). */
+  title: string;
+  /** Caption under the title when the host hasn't written their own. */
   defaultCaption: string;
-  /** Placeholders this card fills in, e.g. ["{count}", "{window}"]. */
-  placeholders: string[];
 }
 
-/** Per-card heading overrides. Missing = default, "" = hidden. */
+/** The host's caption for a card. Missing = default, "" = no caption. */
 export interface CardText {
-  eyebrow?: string;
   caption?: string;
 }
 
