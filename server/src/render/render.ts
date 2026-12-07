@@ -62,6 +62,7 @@ export async function renderNewsletter(db: DB, opts: RenderOptions): Promise<Ren
     itemsPerCard: content.itemsPerCard,
     episodesPerShow: content.episodesPerShow,
     showSummaries: content.showSummaries,
+    cardText: content.cardText,
     watchLink: (rk) => (machineId && rk ? plexWebLink(machineId, rk) : null),
   };
 
@@ -89,13 +90,13 @@ export async function renderNewsletter(db: DB, opts: RenderOptions): Promise<Ren
       case "SERVER_TOTALS":
         return stats ? serverTotalsCard(ctx, stats) : "";
       case "MOST_WATCHED_MOVIES":
-        return rankedCard(ctx, "Most watched", "Movies everyone played", stats?.mostWatchedMovies ?? [], "plays");
+        return rankedCard(ctx, "MOST_WATCHED_MOVIES", stats?.mostWatchedMovies ?? [], "plays");
       case "MOST_WATCHED_SHOWS":
-        return rankedCard(ctx, "Most watched", "Shows on repeat", stats?.mostWatchedShows ?? [], "plays");
+        return rankedCard(ctx, "MOST_WATCHED_SHOWS", stats?.mostWatchedShows ?? [], "plays");
       case "POPULAR_MOVIES":
-        return rankedCard(ctx, "Popular", "Movies with the most viewers", stats?.popularMovies ?? [], "users");
+        return rankedCard(ctx, "POPULAR_MOVIES", stats?.popularMovies ?? [], "users");
       case "POPULAR_SHOWS":
-        return rankedCard(ctx, "Popular", "Shows with the most viewers", stats?.popularShows ?? [], "users");
+        return rankedCard(ctx, "POPULAR_SHOWS", stats?.popularShows ?? [], "users");
       case "POPULAR_PLATFORMS":
         return platformsCard(ctx, stats?.platforms ?? []);
       case "RECENT_MOVIES":

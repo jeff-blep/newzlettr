@@ -1,5 +1,6 @@
-import type { MediaRef, PlatformStat, StatsResponse } from "../../../shared/types.js";
+import type { CardText, MediaRef, PlatformStat, StatsResponse } from "../../../shared/types.js";
 import type { RecentMovie, RecentShow } from "../data/recent.js";
+import { CARDS, type CardId } from "./tokens.js";
 import { assetImg, button, card, emptyNote, esc, fmt, img, link, poster, runtime, truncate, type Theme } from "./html.js";
 
 export interface CardCtx {
@@ -10,9 +11,36 @@ export interface CardCtx {
   showSummaries: boolean;
   /** Returns a Plex Web link for an item, or null when links are off / unknown server. */
   watchLink: (ratingKey: string | undefined) => string | null;
+  /** Settings → Content → Card headings. Missing field = default, "" = hidden. */
+  cardText?: Record<string, CardText>;
 }
 
 const windowLabel = (days: number) => (days === 7 ? "This week" : days === 1 ? "Today" : `Last ${days} days`);
+
+/**
+ * The card's eyebrow and caption: the host's text if set (placeholders filled in), else the
+ * built-in default. `defaults` overrides the registry default where the code words it better
+ * (plurals, the empty state).
+ */
+export function heading(
+  c: CardCtx,
+  id: CardId,
+  vars: Record<string, string | number> = {},
+  defaults: { eyebrow?: string; caption?: string } = {},
+): { eyebrow: string; caption: string } {
+  const info = CARDS.find((x) => x.id === id)!;
+  const o = c.cardText?.[id] ?? {};
+  const all: Record<string, string | number> = { window: windowLabel(c.days), ...vars };
+  const fill = (s: string) => s.replace(/\{(\w+)\}/g, (m, k: string) => (k in all ? String(all[k]) : m));
+  return {
+    eyebrow: fill(o.eyebrow ?? defaults.eyebrow ?? info.defaultEyebrow),
+    caption: fill(o.caption ?? defaults.caption ?? info.defaultCaption),
+  };
+}
+
+function headedCard(c: CardCtx, h: { eyebrow: string; caption: string }, body: string): string {
+  return card(c.t, h.eyebrow, h.caption, body);
+}
 
 /* -------------------------------- host pick -------------------------------- */
 
@@ -40,7 +68,7 @@ export function hostPickCard(c: CardCtx, d: HostPickData | null): string {
       ${note}
       ${href ? button(t, href, "Watch on Plex") : ""}
     </td></tr></table>`;
-  return card(t, "Host's pick", "From the host's shelf", body);
+  return headedCard(c, heading(c, "HOST_PICK"), body);
 }
 
 /* ------------------------------- server totals ------------------------------ */
@@ -69,7 +97,7 @@ export function serverTotalsCard(c: CardCtx, s: StatsResponse): string {
           tile(t, fmt.format(Math.round(s.window.seconds / 3600)), "hours watched"),
       )
     : "";
-  return card(t, "By the numbers", "The server at a glance", lib + win);
+  return headedCard(c, heading(c, "SERVER_TOTALS"), lib + win);
 }
 
 /* ------------------------------- ranked lists ------------------------------- */
@@ -93,20 +121,27 @@ function rankedRows(c: CardCtx, items: MediaRef[], value: (m: MediaRef) => strin
     .join("");
 }
 
-export function rankedCard(c: CardCtx, eyebrow: string, title: string, items: MediaRef[], metric: "plays" | "users"): string {
+export function rankedCard(
+  c: CardCtx,
+  id: "MOST_WATCHED_MOVIES" | "MOST_WATCHED_SHOWS" | "POPULAR_MOVIES" | "POPULAR_SHOWS",
+  items: MediaRef[],
+  metric: "plays" | "users",
+): string {
   const { t } = c;
-  if (!items.length) return card(t, eyebrow, title, emptyNote(t, "Nothing watched in this window."));
+  const h = heading(c, id);
+  if (!items.length) return headedCard(c, h, emptyNote(t, "Nothing watched in this window."));
   const unit = metric === "plays" ? ["play", "plays"] : ["viewer", "viewers"];
   const body = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${rankedRows(c, items, (m) => {
     const v = m[metric] ?? 0;
     return `${fmt.format(v)} ${v === 1 ? unit[0] : unit[1]}`;
   })}</table>`;
-  return card(t, eyebrow, title, body);
+  return headedCard(c, h, body);
 }
 
 export function platformsCard(c: CardCtx, items: PlatformStat[]): string {
   const { t } = c;
-  if (!items.length) return card(t, windowLabel(c.days), "Where people watched", emptyNote(t, "No plays in this window."));
+  const h = heading(c, "POPULAR_PLATFORMS");
+  if (!items.length) return headedCard(c, h, emptyNote(t, "No plays in this window."));
   const list = items.slice(0, c.itemsPerCard);
   const max = Math.max(1, ...list.map((p) => p.plays));
   const rows = list
@@ -126,15 +161,17 @@ export function platformsCard(c: CardCtx, items: PlatformStat[]): string {
         </td></tr>`;
     })
     .join("");
-  return card(t, windowLabel(c.days), "Where people watched", `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${rows}</table>`);
+  return headedCard(c, h, `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${rows}</table>`);
 }
 
 /* ------------------------------ recently added ------------------------------ */
 
 export function recentMoviesCard(c: CardCtx, movies: RecentMovie[]): string {
   const { t } = c;
-  const title = `${movies.length} new movie${movies.length === 1 ? "" : "s"}`;
-  if (!movies.length) return card(t, "Recently added", "New movies", emptyNote(t, "No new movies in this window."));
+  const h = heading(c, "RECENT_MOVIES", { count: movies.length }, {
+    caption: movies.length ? `${movies.length} new movie${movies.length === 1 ? "" : "s"}` : "New movies",
+  });
+  if (!movies.length) return headedCard(c, h, emptyNote(t, "No new movies in this window."));
   const cols = 3;
   const rows: string[] = [];
   for (let i = 0; i < movies.length; i += cols) {
@@ -151,13 +188,18 @@ export function recentMoviesCard(c: CardCtx, movies: RecentMovie[]): string {
     while (cells.length < cols) cells.push(`<td width="33%" style="padding:0 6px"></td>`);
     rows.push(`<tr>${cells.join("")}</tr>`);
   }
-  return card(t, "Recently added", title, `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 -6px">${rows.join("")}</table>`);
+  return headedCard(c, h, `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 -6px">${rows.join("")}</table>`);
 }
 
 export function recentShowsCard(c: CardCtx, shows: RecentShow[]): string {
   const { t } = c;
-  if (!shows.length) return card(t, "Recently added", "New episodes", emptyNote(t, "No new episodes in this window."));
   const totalEps = shows.reduce((a, s) => a + s.episodes.length, 0);
+  const h = heading(c, "RECENT_EPISODES", { count: totalEps, shows: shows.length }, {
+    caption: !shows.length
+      ? "New episodes"
+      : `${totalEps ? `${totalEps} new episode${totalEps === 1 ? "" : "s"}` : "New TV"} across ${shows.length} show${shows.length === 1 ? "" : "s"}`,
+  });
+  if (!shows.length) return headedCard(c, h, emptyNote(t, "No new episodes in this window."));
   const rows = shows
     .map((s, i) => {
       const href = c.watchLink(s.ratingKey);
@@ -178,10 +220,9 @@ export function recentShowsCard(c: CardCtx, shows: RecentShow[]): string {
         </td></tr>`;
     })
     .join("");
-  return card(
-    t,
-    "Recently added",
-    `${totalEps ? `${totalEps} new episode${totalEps === 1 ? "" : "s"}` : "New TV"} across ${shows.length} show${shows.length === 1 ? "" : "s"}`,
+  return headedCard(
+    c,
+    h,
     `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${rows}</table>`,
   );
 }

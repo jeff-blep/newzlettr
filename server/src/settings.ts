@@ -64,6 +64,16 @@ export const contentSchema = z.object({
   /** Tautulli user ids whose plays are also left out of the "Most watched" lists. */
   excludedUserIds: z.array(z.number().int()).max(500).default([]),
   includeWatchLinks: z.boolean().default(true),
+  /** Per-card heading overrides keyed by card id. Missing field = default text, "" = line hidden. */
+  cardText: z
+    .record(
+      z.string(),
+      z.object({
+        eyebrow: z.string().trim().max(80).optional(),
+        caption: z.string().trim().max(160).optional(),
+      }),
+    )
+    .default({}),
 });
 
 export const notificationsSchema = z.object({

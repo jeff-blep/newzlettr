@@ -28,6 +28,9 @@ Radarr, it'll feel familiar.
 - **Your look** — each newsletter can be dark, light, or match the reader's phone/computer, with
   your own colour, title and footer. Sending from a no-reply address? Switch off the "Reply to
   this email" line (or the whole standard footer) in the newsletter's Look settings.
+- **Card headings** — change the small top line and the caption on any card (e.g. "Most watched" /
+  "Movies everyone played"), or hide either one. Settings → Content → Card Headings. Captions can
+  include the live numbers, like `{count} new movies`.
 - **Schedules** — daily, weekly or monthly, in your time zone. A newsletter never goes out twice,
   and one missed while the server was off won't show up late.
 - **Preview, send a test to yourself, or send now** — and an **Activity** page showing every
