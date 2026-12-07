@@ -18,28 +18,16 @@ export interface CardCtx {
 const windowLabel = (days: number) => (days === 7 ? "This week" : days === 1 ? "Today" : `Last ${days} days`);
 
 /**
- * The card's eyebrow and caption: the host's text if set (placeholders filled in), else the
- * built-in default. `defaults` overrides the registry default where the code words it better
- * (plurals, the empty state).
+ * The card's fixed title (or `title` for the cards that carry a live count) and its caption:
+ * the host's own caption if set ("" = none), else the default.
  */
-export function heading(
-  c: CardCtx,
-  id: CardId,
-  vars: Record<string, string | number> = {},
-  defaults: { eyebrow?: string; caption?: string } = {},
-): { eyebrow: string; caption: string } {
+export function heading(c: CardCtx, id: CardId, title?: string): { title: string; caption: string } {
   const info = CARDS.find((x) => x.id === id)!;
-  const o = c.cardText?.[id] ?? {};
-  const all: Record<string, string | number> = { window: windowLabel(c.days), ...vars };
-  const fill = (s: string) => s.replace(/\{(\w+)\}/g, (m, k: string) => (k in all ? String(all[k]) : m));
-  return {
-    eyebrow: fill(o.eyebrow ?? defaults.eyebrow ?? info.defaultEyebrow),
-    caption: fill(o.caption ?? defaults.caption ?? info.defaultCaption),
-  };
+  return { title: title ?? info.title, caption: c.cardText?.[id]?.caption ?? info.defaultCaption };
 }
 
-function headedCard(c: CardCtx, h: { eyebrow: string; caption: string }, body: string): string {
-  return card(c.t, h.eyebrow, h.caption, body);
+function headedCard(c: CardCtx, h: { title: string; caption: string }, body: string): string {
+  return card(c.t, h.title, h.caption, body);
 }
 
 /* -------------------------------- host pick -------------------------------- */
@@ -168,9 +156,8 @@ export function platformsCard(c: CardCtx, items: PlatformStat[]): string {
 
 export function recentMoviesCard(c: CardCtx, movies: RecentMovie[]): string {
   const { t } = c;
-  const h = heading(c, "RECENT_MOVIES", { count: movies.length }, {
-    caption: movies.length ? `${movies.length} new movie${movies.length === 1 ? "" : "s"}` : "New movies",
-  });
+  const n = movies.length;
+  const h = heading(c, "RECENT_MOVIES", n ? `${n} Recently Added Movie${n === 1 ? "" : "s"}` : "Recently Added Movies");
   if (!movies.length) return headedCard(c, h, emptyNote(t, "No new movies in this window."));
   const cols = 3;
   const rows: string[] = [];
@@ -194,11 +181,11 @@ export function recentMoviesCard(c: CardCtx, movies: RecentMovie[]): string {
 export function recentShowsCard(c: CardCtx, shows: RecentShow[]): string {
   const { t } = c;
   const totalEps = shows.reduce((a, s) => a + s.episodes.length, 0);
-  const h = heading(c, "RECENT_EPISODES", { count: totalEps, shows: shows.length }, {
-    caption: !shows.length
-      ? "New episodes"
-      : `${totalEps ? `${totalEps} new episode${totalEps === 1 ? "" : "s"}` : "New TV"} across ${shows.length} show${shows.length === 1 ? "" : "s"}`,
-  });
+  const h = heading(
+    c,
+    "RECENT_EPISODES",
+    totalEps ? `${totalEps} Recently Added Episode${totalEps === 1 ? "" : "s"}` : "Recently Added Episodes",
+  );
   if (!shows.length) return headedCard(c, h, emptyNote(t, "No new episodes in this window."));
   const rows = shows
     .map((s, i) => {

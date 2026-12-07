@@ -56,9 +56,10 @@ export function ContentSettings() {
         </FormRow>
       </SettingsSection>
 
-      <SettingsSection title="Card Headings">
+      <SettingsSection title="Card Captions">
         <Text size="sm" c="dimmed" mb="md">
-          Each card has a small top line and a caption under it. Change either, or hide it to leave the line out of the email.
+          The caption is the line shown under each card's title in your newsletter. Write your own, leave the box empty to use the
+          suggestion shown in gray, or tick No caption to show the title only.
         </Text>
         {cards.data ? (
           <CardHeadings cards={cards.data} value={d.cardText ?? {}} onChange={(v) => c.set("cardText", v)} />
