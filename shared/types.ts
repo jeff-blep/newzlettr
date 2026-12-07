@@ -86,6 +86,8 @@ export interface ContentSettings {
   includeWatchLinks: boolean;
   excludeOwnerPlays: boolean;
   excludedUserIds: number[];
+  /** Keyed by card id (HOST_PICK, RECENT_MOVIES, …). */
+  cardText: Record<string, CardText>;
 }
 
 export interface NotificationSettings {
@@ -116,9 +118,22 @@ export interface SettingsSections {
 /* -------------------------------- templates -------------------------------- */
 
 export interface CardInfo {
+  id: string;
   token: string;
   label: string;
   description: string;
+  /** Uppercase line at the top of the card. May contain {window}. */
+  defaultEyebrow: string;
+  /** Larger line under it. May contain the card's placeholders. */
+  defaultCaption: string;
+  /** Placeholders this card fills in, e.g. ["{count}", "{window}"]. */
+  placeholders: string[];
+}
+
+/** Per-card heading overrides. Missing = default, "" = hidden. */
+export interface CardText {
+  eyebrow?: string;
+  caption?: string;
 }
 
 export interface Template {

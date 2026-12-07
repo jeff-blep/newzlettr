@@ -107,11 +107,15 @@ export function button(t: Theme, href: string, label: string): string {
 }
 
 /** A section card with an eyebrow label and title. */
+/** A blank eyebrow or title leaves its line out entirely (no empty gap). */
 export function card(t: Theme, eyebrow: string, title: string, body: string): string {
+  const top = eyebrow
+    ? `<div style="font:700 11px ${t.font};letter-spacing:0.12em;text-transform:uppercase;color:${t.accent};margin:0 0 ${title ? 4 : 14}px 0">${esc(eyebrow)}</div>`
+    : "";
+  const heading = title ? `<div style="font:600 20px/1.3 ${t.font};color:${t.text};margin:0 0 16px 0">${esc(title)}</div>` : "";
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px 0">
   <tr><td style="background:${t.card};border-radius:14px;padding:22px 22px 20px 22px">
-    <div style="font:700 11px ${t.font};letter-spacing:0.12em;text-transform:uppercase;color:${t.accent};margin:0 0 4px 0">${esc(eyebrow)}</div>
-    <div style="font:600 20px/1.3 ${t.font};color:${t.text};margin:0 0 16px 0">${esc(title)}</div>
+    ${top}${heading}
     ${body}
   </td></tr></table>`;
 }

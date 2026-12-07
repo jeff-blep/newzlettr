@@ -1,16 +1,19 @@
 import { Alert, Center, Checkbox, Loader, MultiSelect, NumberInput, TagsInput, Text } from "@mantine/core";
 import { useWatchUsers } from "../../api/media";
+import { useCards } from "../../api/templates";
 import { useDraft, useSaveSection, useSection } from "../../api/sections";
 import { FormRow, SettingsSection } from "../../components/FormRow";
 import { notifyError, notifyOk } from "../../components/notify";
 import { PageToolbar } from "../../components/PageToolbar";
 import { useUnsavedChanges } from "../../components/useUnsavedChanges";
+import { CardHeadings } from "./CardHeadings";
 
 export function ContentSettings() {
   const q = useSection("content");
   const c = useDraft(q.data);
   const save = useSaveSection("content");
   const watchUsers = useWatchUsers();
+  const cards = useCards();
   const owner = watchUsers.data?.find((u) => u.isOwner);
   const guard = useUnsavedChanges(c.dirty);
 
@@ -51,6 +54,17 @@ export function ContentSettings() {
         <FormRow label="Watch Links" help="Titles and posters link to the item in Plex Web (works for anyone with access to your server).">
           <Checkbox label="Link titles to Plex" checked={d.includeWatchLinks} onChange={(e) => c.set("includeWatchLinks", e.currentTarget.checked)} />
         </FormRow>
+      </SettingsSection>
+
+      <SettingsSection title="Card Headings">
+        <Text size="sm" c="dimmed" mb="md">
+          Each card has a small top line and a caption under it. Change either, or hide it to leave the line out of the email.
+        </Text>
+        {cards.data ? (
+          <CardHeadings cards={cards.data} value={d.cardText ?? {}} onChange={(v) => c.set("cardText", v)} />
+        ) : (
+          <Loader size="sm" />
+        )}
       </SettingsSection>
 
       <SettingsSection title="Privacy">

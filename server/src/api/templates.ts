@@ -29,7 +29,7 @@ export function templatesRouter(db: DB): Router {
   };
   const uniqueErr = (e: unknown, name: string) => (/UNIQUE/.test((e as Error).message) ? `A template named “${name}” already exists` : null);
 
-  r.get("/cards", (_req, res) => res.json(CARDS.map(({ id: _id, ...c }) => c)));
+  r.get("/cards", (_req, res) => res.json(CARDS));
 
   r.get("/", (_req, res) => {
     const rows = db.prepare("SELECT * FROM templates ORDER BY updated_at DESC").all() as unknown as Row[];
