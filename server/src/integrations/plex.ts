@@ -36,8 +36,11 @@ export interface PlexItem {
 export interface PlexSharedUser {
   userId: string;
   username: string;
+  /** The person's own display name from plex.tv, or "" when they never set one. */
   title: string;
   email: string;
+  /** shared_servers' `name` attribute — this is the SERVER's name, not the person's. */
+  serverName: string;
   /** Invited but hasn't accepted yet. */
   pending: boolean;
   /** Titles of the libraries switched on for this person (empty = friend with no libraries). */
@@ -145,7 +148,23 @@ export class PlexClient {
     });
     if (res.status === 401) throw new HttpError("plex.tv rejected the token — use the server owner's Plex token", 401);
     if (!res.ok) throw new HttpError(`plex.tv returned ${res.status}`, res.status);
-    return parseSharedUsers(await res.text());
+    const shares = parseSharedUsers(await res.text());
+    // shared_servers has no personal name; plex.tv/api/users does. Optional: without it, names fall back to email.
+    const names = await this.friendNames().catch((e) => {
+      log.warn({ err: (e as Error).message }, "couldn't read names from plex.tv; using emails");
+      return new Map<string, string>();
+    });
+    return shares.map((s) => ({ ...s, title: names.get(s.userId) ?? "" }));
+  }
+
+  /** Plex user id → the display name the person set themselves (only when it isn't just their username/email). */
+  async friendNames(): Promise<Map<string, string>> {
+    const res = await httpFetch("https://plex.tv/api/users", {
+      headers: { "X-Plex-Token": this.cfg.token, "X-Plex-Client-Identifier": "newzlettr", Accept: "application/xml" },
+      timeoutMs: 15_000,
+    });
+    if (!res.ok) throw new HttpError(`plex.tv returned ${res.status}`, res.status);
+    return parseFriendNames(await res.text());
   }
 
   async sections(): Promise<PlexSection[]> {
@@ -261,8 +280,9 @@ export function parseSharedUsers(xmlText: string): PlexSharedUser[] {
     return {
       userId: String(s.userID ?? ""),
       username: String(s.username ?? ""),
-      title: String(s.name ?? s.username ?? ""),
+      title: "",
       email: String(s.email ?? "").trim().toLowerCase(),
+      serverName: String(s.name ?? ""),
       pending: !s.acceptedAt || s.acceptedAt === "0",
       libraries: sections
         .filter((x) => x.shared === "1")
@@ -271,4 +291,19 @@ export function parseSharedUsers(xmlText: string): PlexSharedUser[] {
       allLibraries: s.allLibraries === "1",
     };
   });
+}
+
+/** Parses plex.tv/api/users into user id → real display name (skips titles that only repeat the username or email). */
+export function parseFriendNames(xmlText: string): Map<string, string> {
+  const xml = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "", isArray: (name) => name === "User" }).parse(xmlText) as {
+    MediaContainer?: { User?: Record<string, string>[] };
+  };
+  const out = new Map<string, string>();
+  for (const u of xml.MediaContainer?.User ?? []) {
+    const title = String(u.title ?? "").trim();
+    const id = String(u.id ?? "");
+    const same = (x: unknown) => title.toLowerCase() === String(x ?? "").trim().toLowerCase();
+    if (id && title && !same(u.username) && !same(u.email)) out.set(id, title);
+  }
+  return out;
 }
