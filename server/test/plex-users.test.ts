@@ -4,7 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { applyShares } from "../src/data/plexAccess.js";
 import { openDb } from "../src/db/index.js";
-import { parseSharedUsers } from "../src/integrations/plex.js";
+import { parseFriendNames, parseSharedUsers } from "../src/integrations/plex.js";
 
 // Shape of plex.tv/api/servers/<machine>/shared_servers (synthetic people, fake tokens).
 const XML = `<?xml version="1.0" encoding="UTF-8"?>
@@ -38,7 +38,8 @@ describe("parseSharedUsers (shared_servers)", () => {
       ["cat", [], false],
       ["dan", ["Movies"], true],
     ]);
-    expect(users[0]).toMatchObject({ title: "Ann & Co", email: "ann@example.com", userId: "101", allLibraries: true });
+    // shared_servers `name` is the server name, never the person's.
+    expect(users[0]).toMatchObject({ title: "", serverName: "Ann & Co", email: "ann@example.com", userId: "101", allLibraries: true });
     expect(JSON.stringify(users)).not.toContain("SECRET");
   });
 
@@ -70,5 +71,18 @@ describe("applyShares", () => {
     db.prepare("UPDATE recipients SET email = 'cat-new@example.com' WHERE email = 'cat@example.com'").run();
     applyShares(db, parseSharedUsers(XML));
     expect((db.prepare("SELECT plex_status FROM recipients WHERE email = 'cat-new@example.com'").get() as { plex_status: string }).plex_status).toBe("no_libraries");
+  });
+});
+
+describe("parseFriendNames (plex.tv/api/users)", () => {
+  it("keeps only names people set themselves", () => {
+    const xml = `<MediaContainer>
+      <User id="201" title="Danielle Example" username="dexample" email="d@example.com"/>
+      <User id="202" title="justauser" username="justauser" email="j@example.com"/>
+      <User id="203" title="m@example.com" username="" email="M@example.com"/>
+      <User id="204" title="" username="nobody" email="n@example.com"/>
+    </MediaContainer>`;
+    expect([...parseFriendNames(xml)]).toEqual([["201", "Danielle Example"]]);
+    expect(parseFriendNames(`<MediaContainer size="0"></MediaContainer>`).size).toBe(0);
   });
 });

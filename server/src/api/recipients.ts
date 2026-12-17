@@ -105,10 +105,13 @@ export function mergeShares(db: DB, shares: PlexSharedUser[]): Omit<RecipientImp
         result.skippedNoEmail++;
         continue;
       }
-      const name = (u.title || u.username || "").trim();
+      // Their own name if they set one, else their email. (Never shared_servers' `name`: that's the server's name.)
+      const name = u.title.trim() || u.email;
       const existing = find.get(u.email) as { id: number; name: string } | undefined;
       if (existing) {
-        if (!existing.name && name) {
+        // Also repairs people imported before 2.1.7, who were all named after the server.
+        const wrong = !existing.name || (!!u.serverName && existing.name.trim().toLowerCase() === u.serverName.trim().toLowerCase());
+        if (wrong && name !== existing.name) {
           fillName.run(name, existing.id);
           result.updated++;
         } else result.alreadyPresent++;

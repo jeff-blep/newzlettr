@@ -8,6 +8,7 @@ const share = (userId: string, email: string, extra: Partial<PlexSharedUser> = {
   username: email.split("@")[0]!,
   title: email.split("@")[0]!.toUpperCase(),
   email,
+  serverName: "KunkFlix",
   pending: false,
   libraries: ["Movies"],
   allLibraries: false,
@@ -79,6 +80,17 @@ describe("recipients API", () => {
     const ignored = (await c.req("GET", "/api/recipients/ignored")).body as { id: number }[];
     expect((await c.req("POST", "/api/recipients/ignored/remove", { ids: [ignored[0]!.id] })).body).toEqual({ removed: 1 });
     expect(mergeShares(t.db, [share("102", "bob@example.com")])).toMatchObject({ added: 1, skippedIgnored: 0 });
+  });
+
+  it("Import from Plex names people by their own name, else their email, and repairs server-named imports", async () => {
+    mergeShares(t.db, [share("101", "ann@example.com", { title: "Ann Real" }), share("102", "bob@example.com", { title: "" })]);
+    // Someone imported by an older version (named after the server), and someone the host renamed by hand.
+    await c.req("POST", "/api/recipients", { name: "KunkFlix", email: "cat@example.com" });
+    await c.req("POST", "/api/recipients", { name: "Uncle Dan", email: "dan@example.com" });
+    const r = mergeShares(t.db, [share("103", "cat@example.com", { title: "" }), share("104", "dan@example.com", { title: "Daniel" })]);
+    expect(r).toMatchObject({ updated: 1, alreadyPresent: 1 });
+    const names = Object.fromEntries(((await c.req("GET", "/api/recipients")).body as { email: string; name: string }[]).map((p) => [p.email, p.name]));
+    expect(names).toEqual({ "ann@example.com": "Ann Real", "bob@example.com": "bob@example.com", "cat@example.com": "cat@example.com", "dan@example.com": "Uncle Dan" });
   });
 
   it("adding someone by hand lifts their ignore", async () => {
