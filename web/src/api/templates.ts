@@ -38,8 +38,8 @@ export interface Look {
   accentColor: string;
 }
 
-export const renderPreview = (html: string, look: Look, days?: number, scheme?: "light" | "dark") =>
-  post<RenderResult>("/api/render/preview", { html, days, scheme, ...look });
+export const renderPreview = (html: string, look: Look, days?: number, scheme?: "light" | "dark", asRecipientId?: number | null) =>
+  post<RenderResult>("/api/render/preview", { html, days, scheme, ...look, ...(asRecipientId ? { asRecipientId } : {}) });
 
-export const sendTest = (html: string, to: string, look: Look, days?: number, subject?: string) =>
-  post<{ ok: boolean; message: string; warnings: string[] }>("/api/render/test-send", { html, to, days, subject, ...look });
+export const sendTest = (html: string, to: string, look: Look, days?: number, subject?: string, asRecipientId?: number | null) =>
+  post<{ ok: boolean; message: string; warnings: string[] }>("/api/render/test-send", { html, to, days, subject, ...look, ...(asRecipientId ? { asRecipientId } : {}) });

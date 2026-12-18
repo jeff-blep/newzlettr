@@ -5,7 +5,9 @@ import type { DB } from "../db/index.js";
 import { logger } from "../logging.js";
 import { sendMail } from "../mail/send.js";
 import { resolveForEmail, resolveForPreview } from "../render/images.js";
-import { renderNewsletter } from "../render/render.js";
+import { renderNewsletter, usesPersonalCard } from "../render/render.js";
+import { personalEmail, previewPerson, previewWithCard } from "../mail/newsletter.js";
+import { loadIndividualContext } from "../data/individual.js";
 import { htmlToText } from "../render/sanitize.js";
 import { CARDS } from "../render/tokens.js";
 import { DEFAULT_LOOK, EMAIL_THEMES, type EmailTheme, HEX_COLOR, DEFAULT_HISTORY_DAYS } from "../settings.js";
@@ -62,6 +64,13 @@ export function templatesRouter(db: DB): Router {
     if (!one(id)) return res.status(404).json({ error: "not found" });
     const p = body.partial().safeParse(req.body);
     if (!p.success) return res.status(400).json({ error: p.error.issues[0]?.message });
+    if (req.body && "html" in req.body && usesPersonalCard(p.data.html ?? "")) {
+      const group = (db.prepare("SELECT name FROM newsletters WHERE template_id = ? AND delivery != 'personal' ORDER BY name").all(id) as { name: string }[]).map((n) => n.name);
+      if (group.length)
+        return res.status(400).json({
+          error: `The Individual Stats card only works in Personal newsletters, and this template is used by ${group.map((n) => `“${n}”`).join(", ")}. Switch ${group.length === 1 ? "it" : "them"} to Personal first, or remove the card.`,
+        });
+    }
     try {
       if (p.data.name !== undefined) db.prepare("UPDATE templates SET name = ? WHERE id = ?").run(p.data.name, id);
       if (req.body && "html" in req.body) db.prepare("UPDATE templates SET html = ? WHERE id = ?").run(p.data.html ?? "", id);
@@ -103,6 +112,9 @@ export function renderRouter(db: DB): Router {
     scheme: z.enum(["light", "dark"]).optional(),
     emailTheme: z.enum(EMAIL_THEMES).optional(),
     accentColor: z.string().regex(HEX_COLOR).optional(),
+    /** Whose Individual Stats to show (default: the server owner). */
+    asRecipientId: z.number().int().positive().optional(),
+    statsDays: z.number().int().min(1).max(365).optional(),
   });
   // Template previews aren't tied to a newsletter: default header (server name) and no footer.
   const lookFrom = (d: { emailTheme?: EmailTheme; accentColor?: string }) => ({
@@ -116,8 +128,10 @@ export function renderRouter(db: DB): Router {
     if (!p.success) return res.status(400).json({ error: p.error.issues[0]?.message });
     const days = p.data.days ?? DEFAULT_HISTORY_DAYS;
     const out = await renderNewsletter(db, { templateHtml: p.data.html, days, subject: p.data.subject, previewScheme: p.data.scheme, look: lookFrom(p.data) });
-    const html = resolveForPreview(out.html);
-    res.json({ html, warnings: out.warnings, bytes: Buffer.byteLength(html) } satisfies RenderResult);
+    const warnings = [...out.warnings];
+    const withCard = out.cardsUsed.includes("INDIVIDUAL_STATS") ? await previewWithCard(db, out, p.data.statsDays ?? 365, p.data.asRecipientId ?? null, warnings) : out.html;
+    const html = resolveForPreview(withCard);
+    res.json({ html, warnings, bytes: Buffer.byteLength(html) } satisfies RenderResult);
   });
 
   r.post("/test-send", async (req, res) => {
@@ -126,7 +140,17 @@ export function renderRouter(db: DB): Router {
     const days = p.data.days ?? DEFAULT_HISTORY_DAYS;
     const subject = `[Test] ${p.data.subject || "Newsletter preview"}`;
     const out = await renderNewsletter(db, { templateHtml: p.data.html, days, subject, look: lookFrom(p.data) });
-    const email = await resolveForEmail(db, out.html);
+    const shared = await resolveForEmail(db, out.html);
+    let email = shared;
+    if (out.cardsUsed.includes("INDIVIDUAL_STATS")) {
+      try {
+        const ictx = await loadIndividualContext(db, p.data.statsDays ?? 365);
+        const mine = await personalEmail(db, shared, out, ictx, previewPerson(db, ictx, p.data.asRecipientId));
+        email = { ...mine, warnings: [...shared.warnings, ...mine.warnings] };
+      } catch (e) {
+        return res.json({ ok: false, message: `Individual Stats: ${(e as Error).message}`, warnings: out.warnings });
+      }
+    }
     try {
       const sent = await sendMail(db, { to: [p.data.to], subject, html: email.html, text: htmlToText(email.html), attachments: email.attachments });
       res.json({

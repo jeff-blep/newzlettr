@@ -64,6 +64,8 @@ export const contentSchema = z.object({
   /** Tautulli user ids whose plays are also left out of the "Most watched" lists. */
   excludedUserIds: z.array(z.number().int()).max(500).default([]),
   includeWatchLinks: z.boolean().default(true),
+  /** Individual Stats: compare everyone's hours without the server owner's. */
+  statsExcludeHost: z.boolean().default(false),
   /** The host's card captions keyed by card id. Missing = default caption, "" = no caption. */
   cardText: z.record(z.string(), z.object({ caption: z.string().trim().max(160).optional() })).default({}),
 });

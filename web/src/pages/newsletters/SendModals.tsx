@@ -6,17 +6,24 @@ import type { Newsletter } from "../../../../shared/types";
 import { previewNewsletter, useNewsletterMutations } from "../../api/newsletters";
 import { useSection } from "../../api/sections";
 import { notifyError, notifyOk } from "../../components/notify";
+import { StatsPersonPicker } from "../../components/StatsPersonPicker";
 
 export function PreviewModal({ newsletter, onClose }: { newsletter: Newsletter; onClose: () => void }) {
   const auto = newsletter.emailTheme === "auto";
   const [scheme, setScheme] = useState<"light" | "dark">("light");
+  const [as, setAs] = useState<number | null>(null);
   const q = useQuery({
-    queryKey: ["nl-preview", newsletter.id, auto ? scheme : "fixed"],
-    queryFn: () => previewNewsletter(newsletter.id, auto ? scheme : undefined),
+    queryKey: ["nl-preview", newsletter.id, auto ? scheme : "fixed", as],
+    queryFn: () => previewNewsletter(newsletter.id, auto ? scheme : undefined, as),
     staleTime: 0,
   });
   return (
     <Modal opened onClose={onClose} title={`Preview — ${newsletter.subject || newsletter.name}`} size={720} centered>
+      {newsletter.usesIndividualStats && (
+        <Group mb="xs">
+          <StatsPersonPicker value={as} onChange={setAs} />
+        </Group>
+      )}
       {q.isPending ? (
         <Center p="xl">
           <Loader />
@@ -56,6 +63,7 @@ export function TestModal({ newsletter, onClose }: { newsletter: Newsletter; onC
   const smtp = useSection("smtp");
   const m = useNewsletterMutations();
   const [to, setTo] = useState("");
+  const [as, setAs] = useState<number | null>(null);
   useEffect(() => {
     if (!to && smtp.data) setTo(smtp.data.fromAddress || smtp.data.username || "");
   }, [smtp.data, to]);
@@ -66,7 +74,7 @@ export function TestModal({ newsletter, onClose }: { newsletter: Newsletter; onC
         onSubmit={(e) => {
           e.preventDefault();
           m.send.mutate(
-            { id: newsletter.id, testTo: to.trim() },
+            { id: newsletter.id, testTo: to.trim(), asRecipientId: as ?? undefined },
             {
               onSuccess: (r) => {
                 if (r.status === "sent") {
@@ -84,6 +92,7 @@ export function TestModal({ newsletter, onClose }: { newsletter: Newsletter; onC
             Builds the newsletter exactly as it would go out now and sends it to one address. Nobody else receives it.
           </Text>
           <TextInput label="Send to" type="email" value={to} onChange={(e) => setTo(e.currentTarget.value)} required data-autofocus />
+          {newsletter.usesIndividualStats && <StatsPersonPicker value={as} onChange={setAs} />}
           <Group justify="flex-end">
             <Button variant="default" onClick={onClose}>
               Cancel

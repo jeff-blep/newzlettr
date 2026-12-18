@@ -5,9 +5,20 @@ import type { DB } from "../db/index.js";
 import { tx } from "../db/index.js";
 import { refreshHealthInBackground } from "../health.js";
 import { logger } from "../logging.js";
-import { audience, cronOf, getNewsletterRow, lookOf, type NewsletterRow, sendNewsletter, toSendRecord } from "../mail/newsletter.js";
+import {
+  audience,
+  cronOf,
+  getNewsletterRow,
+  isPersonal,
+  lookOf,
+  type NewsletterRow,
+  previewWithCard,
+  sendNewsletter,
+  statsDaysOf,
+  toSendRecord,
+} from "../mail/newsletter.js";
 import { resolveForPreview } from "../render/images.js";
-import { renderNewsletter } from "../render/render.js";
+import { PERSONAL_CARD_ONLY, renderNewsletter, usesPersonalCard } from "../render/render.js";
 import { describeCron, nextRuns, validateCron } from "../schedule.js";
 import { DEFAULT_LOOK, EMAIL_THEMES, effectiveTimezone, HEX_COLOR, DEFAULT_HISTORY_DAYS } from "../settings.js";
 
@@ -28,6 +39,8 @@ const input = z.object({
   showMembershipLine: z.boolean().default(true),
   inviteReplies: z.boolean().default(true),
   enabled: z.boolean().default(false),
+  delivery: z.enum(["group", "personal"]).default("group"),
+  statsDays: z.number().int().min(1, "Stats window is 1–365 days").max(365, "Stats window is 1–365 days").default(365),
 });
 
 export function newslettersRouter(db: DB): Router {
@@ -37,7 +50,10 @@ export function newslettersRouter(db: DB): Router {
   const toNewsletter = (row: NewsletterRow): Newsletter => {
     const tz = effectiveTimezone(db);
     const cron = cronOf(row);
-    const tpl = row.template_id ? (db.prepare("SELECT name FROM templates WHERE id = ?").get(row.template_id) as { name: string } | undefined) : undefined;
+    const tpl = row.template_id
+      ? (db.prepare("SELECT name, html FROM templates WHERE id = ?").get(row.template_id) as { name: string; html: string } | undefined)
+      : undefined;
+    const tplHtml = tpl?.html ?? "";
     const last = db.prepare("SELECT * FROM sends WHERE newsletter_id = ? AND trigger != 'test' ORDER BY id DESC LIMIT 1").get(row.id) as
       | Record<string, unknown>
       | undefined;
@@ -59,6 +75,9 @@ export function newslettersRouter(db: DB): Router {
       audienceCount: audience(db, row).length,
       ...lookOf(row),
       enabled: !!row.enabled,
+      delivery: isPersonal(row) ? "personal" : "group",
+      statsDays: statsDaysOf(row),
+      usesIndividualStats: !!tplHtml && usesPersonalCard(tplHtml),
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       nextRuns: row.enabled && !validateCron(cron) ? nextRuns(cron, tz, 3).map((d) => d.toISOString()) : [],
@@ -81,8 +100,8 @@ export function newslettersRouter(db: DB): Router {
             db
               .prepare(
                 `INSERT INTO newsletters(name, subject, template_id, schedule, history_days, send_as_bcc, all_recipients, enabled,
-                   email_theme, accent_color, header_title, footer_text, show_membership_line, invite_replies)
-                 VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+                   email_theme, accent_color, header_title, footer_text, show_membership_line, invite_replies, delivery, stats_days)
+                 VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
               )
               .get(
                 d.name,
@@ -99,6 +118,8 @@ export function newslettersRouter(db: DB): Router {
                 d.footerText,
                 d.showMembershipLine ? 1 : 0,
                 d.inviteReplies ? 1 : 0,
+                d.delivery,
+                d.statsDays,
               ) as {
               id: number;
             }
@@ -108,7 +129,7 @@ export function newslettersRouter(db: DB): Router {
         db.prepare(
           `UPDATE newsletters SET name = ?, subject = ?, template_id = ?, schedule = ?, history_days = ?, send_as_bcc = ?,
              all_recipients = ?, enabled = ?, email_theme = ?, accent_color = ?, header_title = ?, footer_text = ?,
-             show_membership_line = ?, invite_replies = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`,
+             show_membership_line = ?, invite_replies = ?, delivery = ?, stats_days = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`,
         ).run(
           d.name,
           d.subject,
@@ -124,6 +145,8 @@ export function newslettersRouter(db: DB): Router {
           d.footerText,
           d.showMembershipLine ? 1 : 0,
           d.inviteReplies ? 1 : 0,
+          d.delivery,
+          d.statsDays,
           nid,
         );
       }
@@ -143,7 +166,9 @@ export function newslettersRouter(db: DB): Router {
     if (!p.success) return { error: p.error.issues[0]?.message ?? "invalid" } as const;
     const cronErr = validateCron(p.data.cron);
     if (cronErr) return { error: `Schedule: ${cronErr}` } as const;
-    if (p.data.templateId && !db.prepare("SELECT 1 FROM templates WHERE id = ?").get(p.data.templateId)) return { error: "That template no longer exists" } as const;
+    const tpl = p.data.templateId ? (db.prepare("SELECT html FROM templates WHERE id = ?").get(p.data.templateId) as { html: string } | undefined) : undefined;
+    if (p.data.templateId && !tpl) return { error: "That template no longer exists" } as const;
+    if (tpl && p.data.delivery === "group" && usesPersonalCard(tpl.html)) return { error: PERSONAL_CARD_ONLY } as const;
     return { data: p.data } as const;
   };
 
@@ -197,7 +222,7 @@ export function newslettersRouter(db: DB): Router {
     res.status(204).end();
   });
 
-  /** Render exactly what would be sent now (preview mode images). */
+  /** Render exactly what would be sent now (preview mode images). `?as=<recipientId>` picks whose Individual Stats to show. */
   r.get("/:id/preview", async (req, res) => {
     const row = getNewsletterRow(db, Number(req.params.id));
     if (!row) return res.status(404).json({ error: "not found" });
@@ -206,8 +231,14 @@ export function newslettersRouter(db: DB): Router {
     const days = row.history_days ?? DEFAULT_HISTORY_DAYS;
     const previewScheme = req.query.scheme === "dark" ? "dark" : req.query.scheme === "light" ? "light" : undefined;
     const out = await renderNewsletter(db, { templateHtml: tpl.html, days, subject: row.subject || row.name, previewScheme, look: lookOf(row) });
-    const html = resolveForPreview(out.html);
-    res.json({ html, warnings: out.warnings, bytes: Buffer.byteLength(html) });
+    const warnings = [...out.warnings];
+    let html = out.html;
+    if (out.cardsUsed.includes("INDIVIDUAL_STATS")) {
+      if (!isPersonal(row)) warnings.push(PERSONAL_CARD_ONLY);
+      html = await previewWithCard(db, out, statsDaysOf(row), Number(req.query.as) || null, warnings);
+    }
+    html = resolveForPreview(html);
+    res.json({ html, warnings, bytes: Buffer.byteLength(html) });
   });
 
   /** Send now to the real audience, or { testTo } for a single-address test. */
@@ -216,7 +247,8 @@ export function newslettersRouter(db: DB): Router {
     if (!getNewsletterRow(db, id)) return res.status(404).json({ error: "not found" });
     const testTo = req.body?.testTo;
     if (testTo !== undefined && !z.string().email().safeParse(testTo).success) return res.status(400).json({ error: "Enter a valid email address" });
-    const rec: SendRecord = await sendNewsletter(db, id, testTo ? { trigger: "test", testTo } : { trigger: "manual" });
+    const as = Number(req.body?.asRecipientId) || undefined;
+    const rec: SendRecord = await sendNewsletter(db, id, testTo ? { trigger: "test", testTo, asRecipientId: as } : { trigger: "manual" });
     res.json(rec);
   });
 

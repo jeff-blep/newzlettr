@@ -43,6 +43,8 @@ export interface PlexSharedUser {
   serverName: string;
   /** Invited but hasn't accepted yet. */
   pending: boolean;
+  /** When they accepted the share (epoch seconds), if known. */
+  acceptedAt?: number;
   /** Titles of the libraries switched on for this person (empty = friend with no libraries). */
   libraries: string[];
   allLibraries: boolean;
@@ -284,6 +286,7 @@ export function parseSharedUsers(xmlText: string): PlexSharedUser[] {
       email: String(s.email ?? "").trim().toLowerCase(),
       serverName: String(s.name ?? ""),
       pending: !s.acceptedAt || s.acceptedAt === "0",
+      acceptedAt: Number(s.acceptedAt) > 0 ? Number(s.acceptedAt) : undefined,
       libraries: sections
         .filter((x) => x.shared === "1")
         .map((x) => String(x.title))

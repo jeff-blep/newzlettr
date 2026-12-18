@@ -98,6 +98,15 @@ export function ContentSettings() {
         </FormRow>
       </SettingsSection>
 
+      <SettingsSection title="Individual Stats">
+        <FormRow
+          label="Percentile"
+          help="Individual Stats shows where each person ranks by hours watched (e.g. “Top 15% of viewers”). Your own heavy viewing can push everyone else down; leave yourself out to compare them only with each other. Your own card still shows your own ranking."
+        >
+          <Checkbox label="Leave the server owner out of the percentile" checked={d.statsExcludeHost} onChange={(e) => c.set("statsExcludeHost", e.currentTarget.checked)} />
+        </FormRow>
+      </SettingsSection>
+
       <SettingsSection title="Filters">
         <FormRow label="Excluded Shows" help="Never listed under New Episodes — handy for daily shows. Type a title and press Enter.">
           <TagsInput value={d.excludedShows} onChange={(v) => c.set("excludedShows", v)} placeholder="e.g. Jeopardy!" maw={520} clearable />

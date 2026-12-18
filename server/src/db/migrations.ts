@@ -190,4 +190,14 @@ export const MIGRATIONS: Migration[] = [
       ALTER TABLE newsletters ADD COLUMN invite_replies INTEGER NOT NULL DEFAULT 1;
     `,
   },
+  {
+    version: 9,
+    name: "personal newsletters",
+    sql: `
+      -- 'group' = one email for everyone (what every newsletter was before); 'personal' = one per person.
+      ALTER TABLE newsletters ADD COLUMN delivery TEXT NOT NULL DEFAULT 'group';
+      -- Individual Stats window, in days back from the send.
+      ALTER TABLE newsletters ADD COLUMN stats_days INTEGER NOT NULL DEFAULT 365;
+    `,
+  },
 ];

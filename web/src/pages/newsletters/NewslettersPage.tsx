@@ -100,9 +100,16 @@ export function NewslettersPage() {
                     />
                   </Table.Td>
                   <Table.Td>
-                    <Text fw={500} c="gray.1" style={{ cursor: "pointer" }} onClick={() => setEditing(n)}>
-                      {n.name}
-                    </Text>
+                    <Group gap={8} wrap="nowrap">
+                      <Text fw={500} c="gray.1" style={{ cursor: "pointer" }} onClick={() => setEditing(n)}>
+                        {n.name}
+                      </Text>
+                      <Tooltip label={n.delivery === "personal" ? "Everyone gets their own email" : "Everyone gets the same email"}>
+                        <Badge size="xs" variant="light" color={n.delivery === "personal" ? "grape" : "gray"}>
+                          {n.delivery === "personal" ? "Personal" : "Group"}
+                        </Badge>
+                      </Tooltip>
+                    </Group>
                     <Text size="xs" c="dimmed">
                       {n.templateName ? `Template: ${n.templateName}` : <Text span c="red" size="xs">No template</Text>}
                     </Text>

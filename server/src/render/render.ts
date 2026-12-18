@@ -33,11 +33,29 @@ export interface RenderOptions {
   look?: Partial<Look>;
 }
 
+/** Where each person's Individual Stats card goes; filled in per recipient by personalize(). */
+export const PERSONAL_MARKER = "<!--nz:individual-stats-->";
+
+/** True when a template contains the Individual Stats card (only allowed in Personal newsletters). */
+export function usesPersonalCard(templateHtml: string): boolean {
+  return tokensIn(normalizeCardMarkers(templateHtml)).includes("INDIVIDUAL_STATS");
+}
+
+export const PERSONAL_CARD_ONLY =
+  "The Individual Stats card only works in Personal newsletters. Switch this newsletter to Personal, or take the card out of its template.";
+
+/** Drops one person's card into the shared email. */
+export function personalize(html: string, cardHtml: string): string {
+  return html.split(PERSONAL_MARKER).join(cardHtml);
+}
+
 export interface RenderedEmail {
   /** HTML with nzimg:// placeholders still in it (resolve with resolveImages). */
   html: string;
   warnings: string[];
   cardsUsed: CardId[];
+  /** Theme and links, for building personal cards to drop in later. */
+  ctx: CardCtx;
 }
 
 /**
@@ -103,6 +121,8 @@ export async function renderNewsletter(db: DB, opts: RenderOptions): Promise<Ren
         return recentMoviesCard(ctx, movies);
       case "RECENT_EPISODES":
         return recentShowsCard(ctx, shows);
+      case "INDIVIDUAL_STATS":
+        return PERSONAL_MARKER;
     }
   };
 
@@ -139,7 +159,7 @@ export async function renderNewsletter(db: DB, opts: RenderOptions): Promise<Ren
     previewScheme: look.emailTheme === "auto" ? opts.previewScheme : undefined,
   });
   if (warnings.length) log.warn({ warnings }, "rendered with warnings");
-  return { html, warnings, cardsUsed: used };
+  return { html, warnings, cardsUsed: used, ctx };
 }
 
 /**
