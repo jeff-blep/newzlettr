@@ -19,7 +19,7 @@ import {
 } from "../mail/newsletter.js";
 import { resolveForPreview } from "../render/images.js";
 import { PERSONAL_CARD_ONLY, renderNewsletter, usesPersonalCard } from "../render/render.js";
-import { describeCron, nextRuns, validateCron } from "../schedule.js";
+import { describeCron, isOnce, nextRuns, onceDate, validateCron } from "../schedule.js";
 import { DEFAULT_LOOK, EMAIL_THEMES, effectiveTimezone, HEX_COLOR, DEFAULT_HISTORY_DAYS } from "../settings.js";
 
 const input = z.object({
@@ -43,9 +43,16 @@ const input = z.object({
   statsDays: z.number().int().min(1, "Stats window is 1–365 days").max(365, "Stats window is 1–365 days").default(365),
 });
 
+const ONCE_PAST = "That date and time has already passed. Pick a later time, or leave the newsletter switched off.";
+
 export function newslettersRouter(db: DB): Router {
   const r = Router();
   const log = logger("newsletters");
+  const onceInPast = (cron: string) => {
+    if (!isOnce(cron)) return false;
+    const at = onceDate(cron, effectiveTimezone(db));
+    return !at || at.getTime() <= Date.now();
+  };
 
   const toNewsletter = (row: NewsletterRow): Newsletter => {
     const tz = effectiveTimezone(db);
@@ -166,6 +173,7 @@ export function newslettersRouter(db: DB): Router {
     if (!p.success) return { error: p.error.issues[0]?.message ?? "invalid" } as const;
     const cronErr = validateCron(p.data.cron);
     if (cronErr) return { error: `Schedule: ${cronErr}` } as const;
+    if (p.data.enabled && onceInPast(p.data.cron)) return { error: ONCE_PAST } as const;
     const tpl = p.data.templateId ? (db.prepare("SELECT html FROM templates WHERE id = ?").get(p.data.templateId) as { html: string } | undefined) : undefined;
     if (p.data.templateId && !tpl) return { error: "That template no longer exists" } as const;
     if (tpl && p.data.delivery === "group" && usesPersonalCard(tpl.html)) return { error: PERSONAL_CARD_ONLY } as const;
@@ -206,6 +214,8 @@ export function newslettersRouter(db: DB): Router {
   r.post("/:id/enabled", (req, res) => {
     const id = Number(req.params.id);
     const enabled = !!req.body?.enabled;
+    const existing = getNewsletterRow(db, id);
+    if (enabled && existing && onceInPast(cronOf(existing))) return res.status(400).json({ error: ONCE_PAST });
     const n = Number(
       db.prepare("UPDATE newsletters SET enabled = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?").run(enabled ? 1 : 0, id).changes,
     );

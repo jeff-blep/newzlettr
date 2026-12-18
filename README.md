@@ -36,7 +36,9 @@ Radarr, it'll feel familiar.
   year-end recap). Preview it as anyone on your list before it goes out.
 - **Card captions** — write your own caption under each card's title (e.g. "Most Watched Movies" /
   "The most viewed movies"), or leave it off. Settings → Content → Card Captions.
-- **Schedules** — daily, weekly or monthly, in your time zone. A newsletter never goes out twice,
+- **Schedules** — one time (a specific date and time, e.g. a year-end recap or a heads-up about
+  planned downtime), daily, weekly or monthly, in your time zone. A one-time newsletter switches
+  itself off after it goes out. A newsletter never goes out twice,
   and one missed while the server was off won't show up late.
 - **Preview, send a test to yourself, or send now** — and an **Activity** page showing every
   newsletter sent, to how many people, and whether anything went wrong.

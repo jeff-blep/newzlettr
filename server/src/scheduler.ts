@@ -3,7 +3,7 @@ import type { DB } from "./db/index.js";
 import { logger } from "./logging.js";
 import { cronOf, type NewsletterRow, sendNewsletter, SlotTakenError, audience, toSendRecord } from "./mail/newsletter.js";
 import { notifySendInBackground } from "./notify/index.js";
-import { slotsBetween, validateCron } from "./schedule.js";
+import { isOnce, slotsBetween, validateCron } from "./schedule.js";
 import { effectiveTimezone } from "./settings.js";
 
 const log = logger("scheduler");
@@ -29,7 +29,10 @@ export async function runDueNewsletters(db: DB, now = new Date()): Promise<{ sen
     // Never act on slots from before the newsletter was last saved (e.g. enabling at 08:01
     // must not immediately fire the 08:00 slot).
     const since = new Date(Math.max(now.getTime() - MISSED_LOOKBACK_MS, Date.parse(row.updated_at + (row.updated_at.endsWith("Z") ? "" : "Z"))));
+    const once = isOnce(cron);
     for (const slot of slotsBetween(cron, tz, since, now)) {
+      // A one-time newsletter switches itself off once its moment has been handled (sent, failed or missed).
+      if (once) db.prepare("UPDATE newsletters SET enabled = 0 WHERE id = ?").run(row.id);
       const iso = slot.toISOString();
       const late = now.getTime() - slot.getTime();
       if (late > GRACE_MS) {
