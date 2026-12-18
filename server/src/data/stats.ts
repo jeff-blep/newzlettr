@@ -83,6 +83,7 @@ export async function getStats(db: DB, days: number, opts: { fresh?: boolean; to
   const out: StatsResponse = {
     days,
     library: null,
+    added: null,
     window: null,
     mostWatchedMovies: [],
     mostWatchedShows: [],
@@ -103,6 +104,14 @@ export async function getStats(db: DB, days: number, opts: { fresh?: boolean; to
         out.library = { movies: t.movies, shows: t.shows, episodes: t.episodes };
       } catch (e) {
         out.errors.push(`Plex library totals: ${(e as Error).message}`);
+      }
+    })(),
+    (async () => {
+      if (!plex.configured) return;
+      try {
+        out.added = await plex.addedSince(Math.floor(Date.now() / 1000) - days * 86400);
+      } catch (e) {
+        out.errors.push(`Plex recently added totals: ${(e as Error).message}`);
       }
     })(),
     (async () => {

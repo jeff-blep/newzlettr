@@ -21,7 +21,7 @@ Radarr, it'll feel familiar.
 
 **Newsletters**
 - **Easy templates** — write your message like a normal email, then drop in ready-made sections:
-  new movies, new episodes, most watched, most popular, server totals, Host's Pick and more. The
+  new movies, new episodes, most watched, most popular, server totals (library size, what was watched and what was added), Host's Pick and more. The
   preview shows exactly what people will get.
 - **Host's Pick** — recommend a movie, a whole TV series, or one episode (pick the season, then
   the episode), with your own note on why. **Watch on Plex** takes people straight to it.

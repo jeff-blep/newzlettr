@@ -48,3 +48,20 @@ describe("PlexClient.libraryTotals", () => {
     expect({ movies: t.movies, shows: t.shows, episodes: t.episodes }).toEqual({ movies: 1240, shows: 79, episodes: 1500 });
   });
 });
+
+describe("PlexClient.addedSince", () => {
+  it("counts only additions after the cutoff, in the same libraries as the totals", async () => {
+    const seen: Record<string, string | number>[] = [];
+    vi.spyOn(PlexClient.prototype, "get").mockImplementation((async (path: string, params: Record<string, string | number> = {}) => {
+      if (path === "/library/sections") return { MediaContainer: { Directory: SECTIONS } };
+      const key = /^\/library\/sections\/(\w+)\/all$/.exec(path)?.[1]!;
+      seen.push(params);
+      // A tenth of each library is "new".
+      return { MediaContainer: { size: 0, totalSize: Math.floor((SIZES[key]?.[Number(params.type)] ?? 0) / 10) } };
+    }) as PlexClient["get"]);
+    const c = new PlexClient({ url: "http://plex.test:32400", token: "t", ignoreTlsErrors: false } as never);
+    expect(await c.addedSince(1_700_000_000)).toEqual({ movies: 124, shows: 7, episodes: 150 });
+    // Plex's filter: `addedAt>>=<epoch>` (key "addedAt>>"), on every counted query.
+    expect(seen.every((p) => p["addedAt>>"] === 1_700_000_000)).toBe(true);
+  });
+});

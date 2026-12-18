@@ -72,7 +72,7 @@ function tile(t: Theme, value: string, label: string): string {
 
 export function serverTotalsCard(c: CardCtx, s: StatsResponse): string {
   const { t } = c;
-  if (!s.library && !s.window) return "";
+  if (!s.library && !s.window && !s.added) return "";
   const row = (cells: string) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 -4px"><tr>${cells}</tr></table>`;
   const lib = s.library
     ? `<div style="font:600 12px ${t.font};color:${t.faint};margin:0 0 4px 0">IN THE LIBRARY</div>` +
@@ -86,7 +86,16 @@ export function serverTotalsCard(c: CardCtx, s: StatsResponse): string {
           tile(t, fmt.format(Math.round(s.window.seconds / 3600)), "hours watched"),
       )
     : "";
-  return headedCard(c, heading(c, "SERVER_TOTALS"), lib + win);
+  const addedLabel = c.days === 1 ? "Added today" : c.days === 7 ? "Added this week" : `Added in the last ${c.days} days`;
+  const added = s.added
+    ? `<div style="font:600 12px ${t.font};color:${t.faint};margin:14px 0 4px 0">${esc(addedLabel.toUpperCase())}</div>` +
+      row(
+        tile(t, fmt.format(s.added.movies), s.added.movies === 1 ? "movie added" : "movies added") +
+          tile(t, fmt.format(s.added.shows), s.added.shows === 1 ? "new TV show" : "new TV shows") +
+          tile(t, fmt.format(s.added.episodes), s.added.episodes === 1 ? "episode added" : "episodes added"),
+      )
+    : "";
+  return headedCard(c, heading(c, "SERVER_TOTALS"), lib + win + added);
 }
 
 /* ------------------------------- ranked lists ------------------------------- */
