@@ -22,12 +22,20 @@ export function useNewsletterMutations() {
     update: useMutation({ mutationFn: ({ id, ...n }: NewsletterInput & { id: number }) => put<Newsletter>(`/api/newsletters/${id}`, n), onSuccess: done }),
     toggle: useMutation({ mutationFn: ({ id, enabled }: { id: number; enabled: boolean }) => post<Newsletter>(`/api/newsletters/${id}/enabled`, { enabled }), onSuccess: done }),
     remove: useMutation({ mutationFn: (id: number) => del<void>(`/api/newsletters/${id}`), onSuccess: done }),
-    send: useMutation({ mutationFn: ({ id, testTo }: { id: number; testTo?: string }) => post<SendRecord>(`/api/newsletters/${id}/send`, testTo ? { testTo } : {}), onSuccess: done }),
+    send: useMutation({
+      mutationFn: ({ id, testTo, asRecipientId }: { id: number; testTo?: string; asRecipientId?: number }) =>
+        post<SendRecord>(`/api/newsletters/${id}/send`, testTo ? { testTo, asRecipientId } : {}),
+      onSuccess: done,
+    }),
   };
 }
 
-export const previewNewsletter = (id: number, scheme?: "light" | "dark") =>
-  get<RenderResult>(`/api/newsletters/${id}/preview${scheme ? `?scheme=${scheme}` : ""}`);
+export const previewNewsletter = (id: number, scheme?: "light" | "dark", asRecipientId?: number | null) => {
+  const q = new URLSearchParams();
+  if (scheme) q.set("scheme", scheme);
+  if (asRecipientId) q.set("as", String(asRecipientId));
+  return get<RenderResult>(`/api/newsletters/${id}/preview${q.size ? `?${q}` : ""}`);
+};
 
 export function useActivity(status: string | null, page: number, sort: { key: string; dir: string }, pageSize = 25) {
   return useQuery({

@@ -11,7 +11,7 @@ const log = logger("stats");
 const TTL = 5 * 60_000;
 const cache = new Map<string, { at: number; value: StatsResponse }>();
 
-function rows(stats: HomeStat[], ...ids: string[]): HomeStatRow[] {
+export function rows(stats: HomeStat[], ...ids: string[]): HomeStatRow[] {
   for (const id of ids) {
     const s = stats.find((x) => x.stat_id === id);
     if (s?.rows?.length) return s.rows;
@@ -43,6 +43,14 @@ export function showRef(r: HomeStatRow): MediaRef {
     seconds: r.total_duration,
     type: "show",
   };
+}
+
+export function platformStat(r: HomeStatRow): PlatformStat {
+  // `platform` is the display name (tvOS, Tizen); `platform_name` is Tautulli's icon key (atv, samsung).
+  const display = r.platform || r.platform_name || "Other";
+  const iconKey = r.platform_name || r.platform || "";
+  const icon = platformIcon(iconKey);
+  return { name: platformLabel(display), plays: r.total_plays ?? 0, icon: icon === "generic.png" ? platformIcon(display) : icon };
 }
 
 /**
@@ -129,13 +137,7 @@ export async function getStats(db: DB, days: number, opts: { fresh?: boolean; to
             out.popularMovies = rows(stats, "popular_movies").map(movieRef).slice(0, topN);
             out.popularShows = rows(stats, "popular_tv").map(showRef).slice(0, topN);
             out.platforms = rows(stats, "top_platforms")
-              .map((r): PlatformStat => {
-                // `platform` is the display name (tvOS, Tizen); `platform_name` is Tautulli's icon key (atv, samsung).
-                const display = r.platform || r.platform_name || "Other";
-                const iconKey = r.platform_name || r.platform || "";
-                const icon = platformIcon(iconKey);
-                return { name: platformLabel(display), plays: r.total_plays ?? 0, icon: icon === "generic.png" ? platformIcon(display) : icon };
-              })
+              .map(platformStat)
               .slice(0, topN);
           } catch (e) {
             out.errors.push(`Tautulli watch stats: ${(e as Error).message}`);

@@ -1,4 +1,5 @@
 import type { CardText, MediaRef, PlatformStat, StatsResponse } from "../../../shared/types.js";
+import type { IndividualStats } from "../data/individual.js";
 import type { RecentMovie, RecentShow } from "../data/recent.js";
 import { CARDS, type CardId } from "./tokens.js";
 import { assetImg, button, card, emptyNote, esc, fmt, img, link, poster, runtime, truncate, type Theme } from "./html.js";
@@ -90,10 +91,10 @@ export function serverTotalsCard(c: CardCtx, s: StatsResponse): string {
 
 /* ------------------------------- ranked lists ------------------------------- */
 
-function rankedRows(c: CardCtx, items: MediaRef[], value: (m: MediaRef) => string): string {
+function rankedRows(c: CardCtx, items: MediaRef[], value: (m: MediaRef) => string, limit = c.itemsPerCard): string {
   const { t } = c;
   return items
-    .slice(0, c.itemsPerCard)
+    .slice(0, limit)
     .map((m, i) => {
       const href = c.watchLink(m.ratingKey);
       return `<tr>
@@ -211,5 +212,64 @@ export function recentShowsCard(c: CardCtx, shows: RecentShow[]): string {
     c,
     h,
     `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${rows}</table>`,
+  );
+}
+
+/* ----------------------------- individual stats ----------------------------- */
+
+const hours = (seconds: number) => {
+  const h = seconds / 3600;
+  return h < 10 ? h.toFixed(1) : fmt.format(Math.round(h));
+};
+
+/** One person's own viewing. Zeros are shown as zeros - never hidden. */
+export function individualStatsCard(c: CardCtx, s: IndividualStats): string {
+  const { t } = c;
+  const row = (cells: string) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 -4px"><tr>${cells}</tr></table>`;
+  const label = (text: string, top = 14) => `<div style="font:600 12px ${t.font};color:${t.faint};margin:${top}px 0 4px 0">${esc(text.toUpperCase())}</div>`;
+  const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
+  const tiles =
+    label(windowLabel(s.days), 0) +
+    row(
+      tile(t, hours(s.seconds), "hours watched") +
+        tile(t, fmt.format(s.plays), plural(s.plays, "play", "plays")) +
+        tile(t, s.topPercent === null ? "—" : `Top ${s.topPercent}%`, "of viewers"),
+    ) +
+    row(
+      tile(t, fmt.format(s.moviePlays), plural(s.moviePlays, "movie", "movies")) +
+        tile(t, fmt.format(s.episodePlays), plural(s.episodePlays, "episode", "episodes")) +
+        tile(t, fmt.format(s.unfinished), "unfinished"),
+    );
+  const since =
+    s.memberSince === "host"
+      ? "Server host"
+      : s.memberSince
+        ? new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" }).format(new Date(s.memberSince * 1000))
+        : "—";
+  const fact = (k: string, v: string, icon = "") => `<tr>
+    <td style="font:400 13px ${t.font};color:${t.muted};padding:5px 12px 5px 0;white-space:nowrap">${esc(k)}</td>
+    <td align="right" style="padding:5px 0"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+      ${icon ? `<td valign="middle" style="padding-right:8px">${icon}</td>` : ""}
+      <td valign="middle" style="font:600 14px ${t.font};color:${t.text};white-space:nowrap">${esc(v)}</td>
+    </tr></table></td></tr>`;
+  const p = s.favoritePlatform;
+  const facts = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:12px">
+    ${fact("Favorite device", p ? p.name : "—", p ? img(t, assetImg(`platforms/${p.icon}`), 20, 20, p.name, 5) : "")}
+    ${fact(s.busiest?.kind === "day" ? "Busiest day" : "Busiest month", s.busiest?.label ?? "—")}
+    ${fact("Member since", since)}
+  </table>`;
+  const playsText = (m: MediaRef) => {
+    const v = m.plays ?? 0;
+    return `${fmt.format(v)} ${plural(v, "play", "plays")}`;
+  };
+  const list = (title: string, items: MediaRef[], none: string) =>
+    label(title, 18) +
+    (items.length
+      ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${rankedRows(c, items, playsText, 5)}</table>`
+      : emptyNote(t, none));
+  return headedCard(
+    c,
+    heading(c, "INDIVIDUAL_STATS"),
+    tiles + facts + list("Your top movies", s.topMovies, "No movies watched yet.") + list("Your top shows", s.topShows, "No shows watched yet."),
   );
 }

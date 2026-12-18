@@ -38,8 +38,10 @@ export function NewsletterModal({ newsletter, onClose }: { newsletter: Newslette
           showMembershipLine: newsletter.showMembershipLine,
           inviteReplies: newsletter.inviteReplies,
           enabled: newsletter.enabled,
+          delivery: newsletter.delivery,
+          statsDays: newsletter.statsDays,
         }
-      : { name: "", subject: "", templateId: null, cron: DEFAULT_CRON, historyDays: 7, sendAsBcc: true, allRecipients: false, listIds: [], recipientIds: [], emailTheme: "dark", accentColor: "#7c5cff", headerTitle: "", footerText: "", showMembershipLine: true, inviteReplies: true, enabled: false },
+      : { name: "", subject: "", templateId: null, cron: DEFAULT_CRON, historyDays: 7, sendAsBcc: true, allRecipients: false, listIds: [], recipientIds: [], emailTheme: "dark", accentColor: "#7c5cff", headerTitle: "", footerText: "", showMembershipLine: true, inviteReplies: true, enabled: false, delivery: "group", statsDays: 365 },
   );
   const set = <K extends keyof NewsletterInput>(k: K, v: NewsletterInput[K]) => setD((x) => ({ ...x, [k]: v }));
 
@@ -54,6 +56,8 @@ export function NewsletterModal({ newsletter, onClose }: { newsletter: Newslette
     return { audience: unique.size, overlap: picks.length - unique.size };
   }, [recipients.data, lists.data, d.allRecipients, d.listIds, d.recipientIds]);
   const busy = m.create.isPending || m.update.isPending;
+  const tplHasStats = !!templates.data?.find((t) => t.id === d.templateId)?.html.includes("CARD_INDIVIDUAL_STATS");
+  const blocked = tplHasStats && d.delivery === "group";
 
   return (
     <Modal opened onClose={onClose} title={newsletter ? `Edit — ${newsletter.name}` : "New Newsletter"} size="lg" centered>
@@ -96,6 +100,45 @@ export function NewsletterModal({ newsletter, onClose }: { newsletter: Newslette
               </>
             }
           />
+
+          <Stack gap={6}>
+            <Text size="sm" fw={500}>
+              Type
+            </Text>
+            <SegmentedControl
+              value={d.delivery}
+              onChange={(v) => set("delivery", v as NewsletterInput["delivery"])}
+              data={[
+                { value: "group", label: "Group" },
+                { value: "personal", label: "Personal" },
+              ]}
+              w="fit-content"
+            />
+            <Text size="xs" c="dimmed">
+              {d.delivery === "group"
+                ? "Everyone gets the same email."
+                : "Everyone gets their own email, addressed only to them. Needed for the Individual Stats card, which shows each person their own viewing."}
+            </Text>
+            {blocked && (
+              <Alert color="red" variant="light" p="sm">
+                <Text size="sm">This template has the Individual Stats card, so this newsletter has to be Personal. Switch to Personal or pick another template.</Text>
+              </Alert>
+            )}
+            {d.delivery === "personal" && (
+              <NumberInput
+                label="Individual Stats covers"
+                description="How many days back each person's stats go, counting back from when the email is sent. 365 = the past year."
+                value={d.statsDays}
+                onChange={(v) => typeof v === "number" && set("statsDays", v)}
+                min={1}
+                max={365}
+                suffix=" days"
+                w={220}
+                allowDecimal={false}
+                required
+              />
+            )}
+          </Stack>
 
           <div>
             <Text size="sm" fw={500} mb={6}>
@@ -212,19 +255,21 @@ export function NewsletterModal({ newsletter, onClose }: { newsletter: Newslette
             </Text>
           </Stack>
 
-          <Switch
-            label="Send as BCC"
-            description="One email, everyone in BCC (nobody sees other addresses). Off = a separate email to each person."
-            checked={d.sendAsBcc}
-            onChange={(e) => set("sendAsBcc", e.currentTarget.checked)}
-          />
+          {d.delivery === "group" && (
+            <Switch
+              label="Send as BCC"
+              description="One email, everyone in BCC (nobody sees other addresses). Off = a separate email to each person."
+              checked={d.sendAsBcc}
+              onChange={(e) => set("sendAsBcc", e.currentTarget.checked)}
+            />
+          )}
           <Switch label="Enabled" description="Sends automatically on the schedule above." checked={d.enabled} onChange={(e) => set("enabled", e.currentTarget.checked)} />
 
           <Group justify="flex-end" mt="sm">
             <Button variant="default" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" loading={busy}>
+            <Button type="submit" loading={busy} disabled={blocked}>
               {newsletter ? "Save" : "Create"}
             </Button>
           </Group>

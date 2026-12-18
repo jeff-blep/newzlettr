@@ -11,6 +11,8 @@ const ALLOWED = new Set([
   "get_metadata",
   "get_libraries",
   "get_users",
+  "get_user_watch_time_stats",
+  "get_history",
 ]);
 
 export interface HomeStatRow {
@@ -58,8 +60,18 @@ export interface TautulliUser {
   user_id: number;
   friendly_name: string;
   username: string;
+  email?: string;
   is_admin: number;
   is_active: number;
+}
+
+export interface HistoryRow {
+  /** Start time, epoch seconds. */
+  date?: number | string;
+  rating_key?: number | string;
+  media_type?: string;
+  percent_complete?: number;
+  watched_status?: number;
 }
 
 export interface PlaysSeries {
@@ -146,6 +158,22 @@ export class TautulliClient {
   async users(): Promise<TautulliUser[]> {
     const data = await this.call<TautulliUser[]>("get_users");
     return Array.isArray(data) ? data : [];
+  }
+
+  /** One person's total plays and seconds over the last `days` days. */
+  async userWatchTime(userId: number, days: number): Promise<{ plays: number; seconds: number }> {
+    const data = await this.call<{ query_days: number; total_time: number; total_plays: number }[]>("get_user_watch_time_stats", {
+      user_id: userId,
+      query_days: days,
+    });
+    const row = (Array.isArray(data) ? data : [])[0];
+    return { plays: Number(row?.total_plays ?? 0), seconds: Number(row?.total_time ?? 0) };
+  }
+
+  /** One person's history since `after` (YYYY-MM-DD), one row per play (resumed sessions grouped). */
+  async userHistory(userId: number, after: string, max = 20_000): Promise<HistoryRow[]> {
+    const data = await this.call<{ data?: HistoryRow[] }>("get_history", { user_id: userId, after, length: max, grouping: 1 }, 30_000);
+    return data.data ?? [];
   }
 
   async childrenMetadata(ratingKey: string | number): Promise<RecentItem[]> {

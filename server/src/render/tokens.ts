@@ -9,7 +9,8 @@ export type CardId =
   | "POPULAR_SHOWS"
   | "POPULAR_PLATFORMS"
   | "RECENT_MOVIES"
-  | "RECENT_EPISODES";
+  | "RECENT_EPISODES"
+  | "INDIVIDUAL_STATS";
 
 /** Canonical tokens shown in the editor, in menu order. */
 export const CARDS: (CardInfo & { id: CardId })[] = [
@@ -22,6 +23,7 @@ export const CARDS: (CardInfo & { id: CardId })[] = [
   { id: "POPULAR_MOVIES", token: "CARD_POPULAR_MOVIES", label: "Popular Movies", description: "Ranked by number of viewers", title: "Popular Movies", defaultCaption: "Movies with the most viewers" },
   { id: "POPULAR_SHOWS", token: "CARD_POPULAR_SHOWS", label: "Popular TV Shows", description: "Ranked by number of viewers", title: "Popular TV Shows", defaultCaption: "Shows with the most viewers" },
   { id: "POPULAR_PLATFORMS", token: "CARD_POPULAR_PLATFORMS", label: "Popular Platforms", description: "Devices people watched on", title: "Popular Platforms", defaultCaption: "The most used Plex viewing platform" },
+  { id: "INDIVIDUAL_STATS", token: "CARD_INDIVIDUAL_STATS", label: "Individual Stats", description: "Each person's own viewing (Personal newsletters only)", title: "Individual Stats", defaultCaption: "Your personal viewing stats" },
 ];
 
 /** v1 token names keep working so imported templates render unchanged. */

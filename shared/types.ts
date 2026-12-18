@@ -86,6 +86,7 @@ export interface ContentSettings {
   includeWatchLinks: boolean;
   excludeOwnerPlays: boolean;
   excludedUserIds: number[];
+  statsExcludeHost: boolean;
   /** Keyed by card id (HOST_PICK, RECENT_MOVIES, …). */
   cardText: Record<string, CardText>;
 }
@@ -335,6 +336,12 @@ export interface Newsletter {
   /** "Reply to this email to get in touch." */
   inviteReplies: boolean;
   enabled: boolean;
+  /** "group" = one email for everyone; "personal" = one email per person (needed for Individual Stats). */
+  delivery: "group" | "personal";
+  /** Individual Stats window in days (1–365), counted back from the send. */
+  statsDays: number;
+  /** Its template contains the Individual Stats card. */
+  usesIndividualStats: boolean;
   createdAt: string;
   updatedAt: string;
   nextRuns: string[];
@@ -361,6 +368,8 @@ export interface NewsletterInput {
   /** "Reply to this email to get in touch." */
   inviteReplies: boolean;
   enabled: boolean;
+  delivery: "group" | "personal";
+  statsDays: number;
 }
 
 export interface SchedulePreview {

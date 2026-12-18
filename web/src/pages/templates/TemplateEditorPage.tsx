@@ -4,6 +4,7 @@ import { useDebouncedValue } from "@mantine/hooks";
 import { IconAlertTriangle, IconRefresh, IconSend } from "@tabler/icons-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useSection } from "../../api/sections";
+import { StatsPersonPicker } from "../../components/StatsPersonPicker";
 import { type Look, renderPreview, sendTest, useCards, useTemplate, useTemplateMutations } from "../../api/templates";
 import { LookPicker } from "../../components/LookPicker";
 import { notifyError, notifyOk } from "../../components/notify";
@@ -120,15 +121,17 @@ function Preview({ html, look, onLook }: { html: string; look: Look; onLook: (l:
   const [debounced] = useDebouncedValue(html, 900);
   const [state, setState] = useState<{ html: string; warnings: string[]; loading: boolean; error?: string }>({ html: "", warnings: [], loading: true });
   const [nonce, setNonce] = useState(0);
+  const [as, setAs] = useState<number | null>(null);
+  const hasStats = debounced.includes("CARD_INDIVIDUAL_STATS");
   const seq = useRef(0);
 
   useEffect(() => {
     const mine = ++seq.current;
     setState((s) => ({ ...s, loading: true }));
-    renderPreview(debounced, look, Number(days), auto ? scheme : undefined)
+    renderPreview(debounced, look, Number(days), auto ? scheme : undefined, hasStats ? as : null)
       .then((r) => mine === seq.current && setState({ html: r.html, warnings: r.warnings, loading: false }))
       .catch((e) => mine === seq.current && setState((s) => ({ ...s, loading: false, error: String(e) })));
-  }, [debounced, days, nonce, scheme, look.emailTheme, look.accentColor]);
+  }, [debounced, days, nonce, scheme, look.emailTheme, look.accentColor, as]);
 
   return (
     <Stack gap="xs" pos="sticky" top={130}>
@@ -143,6 +146,11 @@ function Preview({ html, look, onLook }: { html: string; look: Look; onLook: (l:
           </div>
         </Tooltip>
       </Group>
+      {hasStats && (
+        <Group justify="flex-end">
+          <StatsPersonPicker value={as} onChange={setAs} />
+        </Group>
+      )}
       <Group justify="flex-end">
         <Group gap="xs">
           {auto && (
@@ -202,6 +210,7 @@ function TestSendModal({ opened, onClose, html, subject, look }: { opened: boole
   const smtp = useSection("smtp");
   const [to, setTo] = useState("");
   const [busy, setBusy] = useState(false);
+  const [as, setAs] = useState<number | null>(null);
   useEffect(() => {
     if (opened && !to) setTo(smtp.data?.fromAddress || smtp.data?.username || "");
   }, [opened, smtp.data, to]);
@@ -213,7 +222,7 @@ function TestSendModal({ opened, onClose, html, subject, look }: { opened: boole
           e.preventDefault();
           setBusy(true);
           try {
-            const r = await sendTest(html, to.trim(), look, 7, subject || "Newsletter preview");
+            const r = await sendTest(html, to.trim(), look, 7, subject || "Newsletter preview", as);
             if (r.ok) {
               notifyOk(r.message + (r.warnings.length ? ` (${r.warnings.length} warning${r.warnings.length > 1 ? "s" : ""})` : ""), "Test sent");
               onClose();
@@ -230,6 +239,7 @@ function TestSendModal({ opened, onClose, html, subject, look }: { opened: boole
             Sends this template (including unsaved changes) to one address only. Nobody on your recipient list gets it.
           </Text>
           <TextInput label="Send to" type="email" value={to} onChange={(e) => setTo(e.currentTarget.value)} required data-autofocus />
+          {html.includes("CARD_INDIVIDUAL_STATS") && <StatsPersonPicker value={as} onChange={setAs} />}
           <Group justify="flex-end">
             <Button variant="default" onClick={onClose}>
               Cancel

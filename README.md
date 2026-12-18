@@ -28,6 +28,12 @@ Radarr, it'll feel familiar.
 - **Your look** — each newsletter can be dark, light, or match the reader's phone/computer, with
   your own colour, title and footer. Sending from a no-reply address? Switch off the "Reply to
   this email" line (or the whole standard footer) in the newsletter's Look settings.
+- **Personal newsletters + Individual Stats** — switch a newsletter from **Group** (everyone gets
+  the same email) to **Personal** (everyone gets their own), then add the **Individual Stats** card:
+  each person sees their own hours watched, plays, top 5 movies and shows, favorite device, busiest
+  month, where they rank among your viewers (as a percentage), how many titles they left
+  unfinished, and how long they've been a member. Pick how many days back it covers (365 = a
+  year-end recap). Preview it as anyone on your list before it goes out.
 - **Card captions** — write your own caption under each card's title (e.g. "Most Watched Movies" /
   "The most viewed movies"), or leave it off. Settings → Content → Card Captions.
 - **Schedules** — daily, weekly or monthly, in your time zone. A newsletter never goes out twice,
