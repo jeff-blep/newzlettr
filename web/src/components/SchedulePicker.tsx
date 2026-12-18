@@ -5,18 +5,29 @@ import { useQuery } from "@tanstack/react-query";
 import type { SchedulePreview } from "../../../shared/types";
 import { post } from "../api/client";
 
-type Mode = "daily" | "weekly" | "monthly" | "custom";
+type Mode = "once" | "daily" | "weekly" | "monthly" | "custom";
 interface Parsed {
   mode: Mode;
   time: string; // HH:MM
   days: string[]; // "0".."6"
   dom: number;
+  /** One time: YYYY-MM-DDTHH:MM (server time zone). */
+  when: string;
+}
+
+/** Tomorrow at the given HH:MM, as a datetime-local value. */
+function tomorrowAt(time: string): string {
+  const d = new Date(Date.now() + 86400_000);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${time}`;
 }
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export function parseCron(expr: string): Parsed {
-  const fallback: Parsed = { mode: "custom", time: "08:00", days: ["0"], dom: 1 };
+  const fallback: Parsed = { mode: "custom", time: "08:00", days: ["0"], dom: 1, when: tomorrowAt("08:00") };
+  const once = /^once (\d{4}-\d{2}-\d{2}T\d{2}:\d{2})$/.exec(expr.trim());
+  if (once) return { ...fallback, mode: "once", when: once[1]!, time: once[1]!.slice(11) };
   const p = expr.trim().split(/\s+/);
   if (p.length !== 5) return fallback;
   const [mi, h, dom, mon, dow] = p as [string, string, string, string, string];
@@ -29,6 +40,7 @@ export function parseCron(expr: string): Parsed {
 }
 
 export function buildCron(p: Parsed): string {
+  if (p.mode === "once") return `once ${p.when}`;
   const [h = "8", m = "0"] = p.time.split(":");
   const base = `${Number(m)} ${Number(h)}`;
   if (p.mode === "daily") return `${base} * * *`;
@@ -64,6 +76,7 @@ export function SchedulePicker({ value, onChange }: { value: string; onChange: (
           } else update({ ...p, mode: m as Mode });
         }}
         data={[
+          { value: "once", label: "One time" },
           { value: "daily", label: "Daily" },
           { value: "weekly", label: "Weekly" },
           { value: "monthly", label: "Monthly" },
@@ -82,7 +95,16 @@ export function SchedulePicker({ value, onChange }: { value: string; onChange: (
           </Group>
         </Chip.Group>
       )}
-      {p.mode !== "custom" ? (
+      {p.mode === "once" ? (
+        <TextInput
+          label="Date and time"
+          description="Sends once at this moment, then switches the newsletter off."
+          type="datetime-local"
+          value={p.when}
+          onChange={(e) => e.currentTarget.value && update({ ...p, when: e.currentTarget.value.slice(0, 16) })}
+          w={240}
+        />
+      ) : p.mode !== "custom" ? (
         <Group gap="sm" align="flex-end">
           {p.mode === "monthly" && (
             <NumberInput label="Day of month" value={p.dom} onChange={(v) => typeof v === "number" && update({ ...p, dom: v })} min={1} max={28} w={130} />
@@ -104,14 +126,20 @@ export function SchedulePicker({ value, onChange }: { value: string; onChange: (
       )}
       {preview.data &&
         (preview.data.valid ? (
-          <Text size="xs" c="dimmed">
-            <b>{preview.data.description}</b> ({preview.data.timezone}). Next:{" "}
-            {preview.data.next
-              .map((iso) =>
-                new Date(iso).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: preview.data!.timezone }),
-              )
-              .join(" · ")}
-          </Text>
+          p.mode === "once" ? (
+            <Text size="xs" c={preview.data.next.length ? "dimmed" : "red"}>
+              <b>{preview.data.description}</b> ({preview.data.timezone}){preview.data.next.length ? "." : " — that time has already passed."}
+            </Text>
+          ) : (
+            <Text size="xs" c="dimmed">
+              <b>{preview.data.description}</b> ({preview.data.timezone}). Next:{" "}
+              {preview.data.next
+                .map((iso) =>
+                  new Date(iso).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: preview.data!.timezone }),
+                )
+                .join(" · ")}
+            </Text>
+          )
         ) : (
           <Text size="xs" c="red">
             {preview.data.error}

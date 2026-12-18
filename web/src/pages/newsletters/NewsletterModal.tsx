@@ -263,7 +263,10 @@ export function NewsletterModal({ newsletter, onClose }: { newsletter: Newslette
               onChange={(e) => set("sendAsBcc", e.currentTarget.checked)}
             />
           )}
-          <Switch label="Enabled" description="Sends automatically on the schedule above." checked={d.enabled} onChange={(e) => set("enabled", e.currentTarget.checked)} />
+          <Switch
+            label="Enabled"
+            description={d.cron.startsWith("once ") ? "Sends once at the date and time above, then switches itself off." : "Sends automatically on the schedule above."}
+            checked={d.enabled} onChange={(e) => set("enabled", e.currentTarget.checked)} />
 
           <Group justify="flex-end" mt="sm">
             <Button variant="default" onClick={onClose}>

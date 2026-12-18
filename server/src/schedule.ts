@@ -2,7 +2,8 @@ import { Cron } from "croner";
 
 /**
  * Newsletter schedules are stored as a 5-field cron expression evaluated in the effective
- * timezone (Settings > General). The UI offers a simple picker that produces these.
+ * timezone (Settings > General), or as a one-time send: "once YYYY-MM-DDTHH:MM" (wall-clock
+ * time in that timezone - cron can't name a year). The UI offers a simple picker for both.
  */
 export interface NewsletterSchedule {
   cron: string;
@@ -37,8 +38,27 @@ function clampInt(v: unknown, min: number, max: number, d: number): number {
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d;
 }
 
-/** null when valid, else a readable error. Only 5-field cron (no seconds). */
+const ONCE_RE = /^once (\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
+
+export const isOnce = (expr: string) => /^once\b/.test(expr.trim());
+
+/** The moment a one-time schedule fires, or null if it isn't a valid one. */
+export function onceDate(expr: string, timezone: string): Date | null {
+  const m = ONCE_RE.exec(expr.trim());
+  if (!m) return null;
+  const [y, mo, d, h, mi] = m.slice(1).map(Number) as [number, number, number, number, number];
+  const cal = new Date(Date.UTC(y, mo - 1, d));
+  if (cal.getUTCFullYear() !== y || cal.getUTCMonth() !== mo - 1 || cal.getUTCDate() !== d || h > 23 || mi > 59) return null;
+  try {
+    return new Cron(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:00`, { timezone, paused: true }).nextRun(new Date(0));
+  } catch {
+    return null;
+  }
+}
+
+/** null when valid, else a readable error. Only 5-field cron (no seconds), or a one-time date. */
 export function validateCron(expr: string): string | null {
+  if (isOnce(expr)) return onceDate(expr, "UTC") ? null : "Pick a valid date and time";
   const parts = expr.trim().split(/\s+/);
   if (parts.length !== 5) return "Use 5 fields: minute hour day-of-month month day-of-week";
   try {
@@ -51,6 +71,10 @@ export function validateCron(expr: string): string | null {
 
 /** Next N run times after `from` in `timezone`. */
 export function nextRuns(expr: string, timezone: string, count = 3, from = new Date()): Date[] {
+  if (isOnce(expr)) {
+    const at = onceDate(expr, timezone);
+    return at && at > from && count > 0 ? [at] : [];
+  }
   try {
     const c = new Cron(expr, { timezone, paused: true });
     return c.nextRuns(count, from);
@@ -61,6 +85,10 @@ export function nextRuns(expr: string, timezone: string, count = 3, from = new D
 
 /** Scheduled slots in the half-open window (from, to]. Used to find what's due / missed. */
 export function slotsBetween(expr: string, timezone: string, from: Date, to: Date, max = 100): Date[] {
+  if (isOnce(expr)) {
+    const at = onceDate(expr, timezone);
+    return at && at > from && at <= to ? [at] : [];
+  }
   const out: Date[] = [];
   try {
     const c = new Cron(expr, { timezone, paused: true });
@@ -92,6 +120,12 @@ function ordinal(n: number): string {
 
 /** Plain-English description for the common shapes; falls back to the raw expression. */
 export function describeCron(expr: string): string {
+  const once = ONCE_RE.exec(expr.trim());
+  if (once) {
+    const [y, mo, d, h, mi] = once.slice(1).map(Number) as [number, number, number, number, number];
+    const day = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(y, mo - 1, d)));
+    return `Once on ${day} at ${clock(h, mi)}`;
+  }
   const parts = expr.trim().split(/\s+/);
   if (parts.length !== 5) return expr;
   const [mi, h, dom, mon, dow] = parts as [string, string, string, string, string];
