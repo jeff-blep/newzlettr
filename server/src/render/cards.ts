@@ -16,7 +16,11 @@ export interface CardCtx {
   cardText?: Record<string, CardText>;
 }
 
-const windowLabel = (days: number) => (days === 7 ? "This week" : days === 1 ? "Today" : `Last ${days} days`);
+/** How a card names the newsletter's look-back window: a fixed name for the common lengths. */
+export function windowLabel(days: number): string {
+  const named: Record<number, string> = { 1: "Today", 7: "This Week", 14: "Last 2 Weeks", 30: "This Month", 365: "This Year" };
+  return named[days] ?? `Last ${days} Days`;
+}
 
 /**
  * The card's fixed title (or `title` for the cards that carry a live count) and its caption:
@@ -78,24 +82,26 @@ export function serverTotalsCard(c: CardCtx, s: StatsResponse): string {
     ? `<div style="font:600 12px ${t.font};color:${t.faint};margin:0 0 4px 0">IN THE LIBRARY</div>` +
       row(tile(t, fmt.format(s.library.movies), "movies") + tile(t, fmt.format(s.library.shows), "TV shows") + tile(t, fmt.format(s.library.episodes), "episodes"))
     : "";
-  const win = s.window
-    ? `<div style="font:600 12px ${t.font};color:${t.faint};margin:14px 0 4px 0">${esc(windowLabel(c.days).toUpperCase())}</div>` +
-      row(
+  // One heading for the window; what was streamed and what was added sit together under it.
+  const win =
+    s.window || s.added
+      ? `<div style="font:600 12px ${t.font};color:${t.faint};margin:14px 0 4px 0">${esc(windowLabel(c.days).toUpperCase())}</div>`
+      : "";
+  const streamed = s.window
+    ? row(
         tile(t, fmt.format(s.window.moviePlays), "movies streamed") +
           tile(t, fmt.format(s.window.episodePlays), "episodes streamed") +
           tile(t, fmt.format(Math.round(s.window.seconds / 3600)), "hours watched"),
       )
     : "";
-  const addedLabel = c.days === 1 ? "Added today" : c.days === 7 ? "Added this week" : `Added in the last ${c.days} days`;
   const added = s.added
-    ? `<div style="font:600 12px ${t.font};color:${t.faint};margin:14px 0 4px 0">${esc(addedLabel.toUpperCase())}</div>` +
-      row(
+    ? row(
         tile(t, fmt.format(s.added.movies), s.added.movies === 1 ? "movie added" : "movies added") +
           tile(t, fmt.format(s.added.shows), s.added.shows === 1 ? "new TV show" : "new TV shows") +
           tile(t, fmt.format(s.added.episodes), s.added.episodes === 1 ? "episode added" : "episodes added"),
       )
     : "";
-  return headedCard(c, heading(c, "SERVER_TOTALS"), lib + win + added);
+  return headedCard(c, heading(c, "SERVER_TOTALS"), lib + win + streamed + added);
 }
 
 /* ------------------------------- ranked lists ------------------------------- */

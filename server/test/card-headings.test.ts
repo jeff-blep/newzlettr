@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { openDb } from "../src/db/index.js";
-import { type CardCtx, hostPickCard, serverTotalsCard, platformsCard, rankedCard, recentMoviesCard, recentShowsCard } from "../src/render/cards.js";
+import { type CardCtx, hostPickCard, serverTotalsCard, windowLabel, platformsCard, rankedCard, recentMoviesCard, recentShowsCard } from "../src/render/cards.js";
 import { themeFor } from "../src/render/html.js";
 import { getSection, parsePatch, setSection } from "../src/settings.js";
 
@@ -71,13 +71,20 @@ describe("server totals", () => {
   it("adds what was added in the window, with new series counted apart from episodes", () => {
     const base = { library: { movies: 5695, shows: 1444, episodes: 87715 }, window: null, mostWatchedMovies: [], mostWatchedShows: [], popularMovies: [], popularShows: [], platforms: [], errors: [], excludedUsers: [] };
     const html = serverTotalsCard(ctx(), { ...base, days: 7, added: { movies: 8, shows: 1, episodes: 74 } } as never);
-    expect(html).toContain("ADDED THIS WEEK");
+    expect(html).toContain("THIS WEEK");
+    expect(html).not.toContain("ADDED");
     expect(html).toContain("movies added");
     expect(html).toContain("new TV show<");
     expect(html).toContain(">74<");
     const year = serverTotalsCard({ ...ctx(), days: 365 }, { ...base, days: 365, added: { movies: 391, shows: 170, episodes: 5669 } } as never);
-    expect(year).toContain("ADDED IN THE LAST 365 DAYS");
+    expect(year).toContain("THIS YEAR");
     expect(year).toContain(">5,669<");
-    expect(serverTotalsCard(ctx(), { ...base, days: 7, added: null } as never)).not.toContain("ADDED");
+    expect(serverTotalsCard(ctx(), { ...base, days: 7, added: null } as never)).not.toContain("movies added");
+  });
+});
+
+describe("window labels", () => {
+  it("names the common windows and counts days otherwise", () => {
+    expect([1, 7, 14, 30, 365, 10, 90].map(windowLabel)).toEqual(["Today", "This Week", "Last 2 Weeks", "This Month", "This Year", "Last 10 Days", "Last 90 Days"]);
   });
 });
