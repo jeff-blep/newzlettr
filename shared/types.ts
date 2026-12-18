@@ -263,6 +263,8 @@ export interface PlatformStat {
 export interface StatsResponse {
   days: number;
   library: { movies: number; shows: number; episodes: number } | null;
+  /** Added to the library in the window (shows = new series). */
+  added: { movies: number; shows: number; episodes: number } | null;
   window: { moviePlays: number; episodePlays: number; seconds: number } | null;
   mostWatchedMovies: MediaRef[];
   mostWatchedShows: MediaRef[];

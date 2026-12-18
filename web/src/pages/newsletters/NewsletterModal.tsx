@@ -186,11 +186,11 @@ export function NewsletterModal({ newsletter, onClose }: { newsletter: Newslette
 
           <NumberInput
             label="History window"
-            description="How many days back the stats and “recently added” cards look."
+            description="How many days back the stats and “recently added” cards look (up to 365)."
             value={d.historyDays}
             onChange={(v) => typeof v === "number" && set("historyDays", v)}
             min={1}
-            max={90}
+            max={365}
             suffix=" days"
             w={220}
             allowDecimal={false}

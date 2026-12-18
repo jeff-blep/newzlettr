@@ -27,7 +27,7 @@ const input = z.object({
   subject: z.string().trim().max(200).default(""),
   templateId: z.number().int().positive().nullable().default(null),
   cron: z.string().trim().min(1, "Pick a schedule"),
-  historyDays: z.number().int().min(1).max(90).default(DEFAULT_HISTORY_DAYS),
+  historyDays: z.number().int().min(1).max(365).default(DEFAULT_HISTORY_DAYS),
   sendAsBcc: z.boolean().default(true),
   allRecipients: z.boolean().default(false),
   listIds: z.array(z.number().int().positive()).max(500).default([]),

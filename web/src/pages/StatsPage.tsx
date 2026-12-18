@@ -129,6 +129,7 @@ export function StatsPage() {
                 { value: "14", label: "14 days" },
                 { value: "30", label: "30 days" },
                 { value: "90", label: "90 days" },
+                { value: "365", label: "365 days" },
               ]}
             />
           </Group>
@@ -181,6 +182,17 @@ export function StatsPage() {
                 value={data.window ? hours(data.window.seconds) : "—"}
                 exact={data.window ? `${full.format(Math.round(data.window.seconds / 3600))} hours` : undefined}
               />
+            </SimpleGrid>
+          </div>
+
+          <div>
+            <Text fw={600} mb="xs">
+              Added in the last {data.days} days
+            </Text>
+            <SimpleGrid cols={{ base: 1, xs: 3 }}>
+              <StatTile label="Movies added" value={data.added ? compact.format(data.added.movies) : "—"} exact={data.added ? full.format(data.added.movies) : undefined} />
+              <StatTile label="New TV shows" value={data.added ? compact.format(data.added.shows) : "—"} exact={data.added ? full.format(data.added.shows) : undefined} />
+              <StatTile label="Episodes added" value={data.added ? compact.format(data.added.episodes) : "—"} exact={data.added ? full.format(data.added.episodes) : undefined} />
             </SimpleGrid>
           </div>
 

@@ -174,13 +174,36 @@ export class PlexClient {
     return (r.MediaContainer.Directory ?? []).map(({ key, title, type, agent }) => ({ key, title, type, agent }));
   }
 
-  private async count(sectionKey: string, type: number): Promise<number> {
+  private async count(sectionKey: string, type: number, addedSince?: number): Promise<number> {
     const r = await this.get<MC<{ totalSize?: number; size?: number }>>(`/library/sections/${sectionKey}/all`, {
       type,
+      // Plex filter `addedAt>>=<epoch>` = "added after". The key is `addedAt>>`; the `=` is the query string's.
+      ...(addedSince !== undefined ? { "addedAt>>": addedSince } : {}),
       "X-Plex-Container-Start": 0,
       "X-Plex-Container-Size": 0,
     });
     return Number(r.MediaContainer.totalSize ?? r.MediaContainer.size ?? 0);
+  }
+
+  /**
+   * What was added since `sinceEpoch` (seconds), counted the same way as libraryTotals (only the
+   * Movies / TV Shows categories). `shows` = series new to the library, not shows that only got
+   * new episodes - those count in `episodes`.
+   */
+  async addedSince(sinceEpoch: number): Promise<{ movies: number; shows: number; episodes: number }> {
+    const sections = await this.sections();
+    const counts = await Promise.all(
+      sections.map(async (s) => {
+        const kind = countedKind(s);
+        if (kind === "movie") return { movies: await this.count(s.key, 1, sinceEpoch), shows: 0, episodes: 0 };
+        if (kind === "show") {
+          const [shows, episodes] = await Promise.all([this.count(s.key, 2, sinceEpoch), this.count(s.key, 4, sinceEpoch)]);
+          return { movies: 0, shows, episodes };
+        }
+        return { movies: 0, shows: 0, episodes: 0 };
+      }),
+    );
+    return counts.reduce((a, c) => ({ movies: a.movies + c.movies, shows: a.shows + c.shows, episodes: a.episodes + c.episodes }), { movies: 0, shows: 0, episodes: 0 });
   }
 
   async libraryTotals(): Promise<LibraryTotals> {
