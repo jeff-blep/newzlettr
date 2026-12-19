@@ -6,6 +6,7 @@ import { getSection } from "../settings.js";
 import { logger } from "../logging.js";
 import { plexClient, tautulliClient } from "../services.js";
 import { platformIcon, platformLabel } from "./platforms.js";
+import { clearFreshenCache, freshenRefs } from "./freshen.js";
 
 const log = logger("stats");
 const TTL = 5 * 60_000;
@@ -127,7 +128,7 @@ export async function getStats(db: DB, days: number, opts: { fresh?: boolean; to
         (async () => {
           try {
             // Fetch deeper lists when leaving people out, so titles can move up after subtracting.
-            const stats = await taut.homeStats(days, exclusionsOn ? 100 : Math.max(topN, 10));
+            const stats = await taut.homeStats(days, exclusionsOn ? 100 : Math.max(topN + 5, 10));
             let topMovies = rows(stats, "top_movies").map(movieRef);
             let topShows = rows(stats, "top_tv").map(showRef);
             if (exclusionsOn) {
@@ -141,10 +142,10 @@ export async function getStats(db: DB, days: number, opts: { fresh?: boolean; to
                 topShows = subtractPlays(topShows, rows(theirs, "top_tv").map(showRef));
               }
             }
-            out.mostWatchedMovies = topMovies.slice(0, topN);
-            out.mostWatchedShows = topShows.slice(0, topN);
-            out.popularMovies = rows(stats, "popular_movies").map(movieRef).slice(0, topN);
-            out.popularShows = rows(stats, "popular_tv").map(showRef).slice(0, topN);
+            out.mostWatchedMovies = topMovies.slice(0, topN + 5);
+            out.mostWatchedShows = topShows.slice(0, topN + 5);
+            out.popularMovies = rows(stats, "popular_movies").map(movieRef).slice(0, topN + 5);
+            out.popularShows = rows(stats, "popular_tv").map(showRef).slice(0, topN + 5);
             out.platforms = rows(stats, "top_platforms")
               .map(platformStat)
               .slice(0, topN);
@@ -155,6 +156,18 @@ export async function getStats(db: DB, days: number, opts: { fresh?: boolean; to
       ]);
     })(),
   ]);
+
+  // Tautulli remembers titles by the id they had when watched; upgrades give them new ids in Plex.
+  // A few spare rows were fetched so merging an old and a new copy can't shorten a list.
+  if (opts.fresh) clearFreshenCache();
+  [out.mostWatchedMovies, out.mostWatchedShows, out.popularMovies, out.popularShows] = (
+    await Promise.all([
+      freshenRefs(db, out.mostWatchedMovies, "movie", "plays"),
+      freshenRefs(db, out.mostWatchedShows, "show", "plays"),
+      freshenRefs(db, out.popularMovies, "movie", "users"),
+      freshenRefs(db, out.popularShows, "show", "users"),
+    ])
+  ).map((list) => list.slice(0, topN)) as [MediaRef[], MediaRef[], MediaRef[], MediaRef[]];
 
   if (out.errors.length) log.warn({ days, errors: out.errors }, "stats incomplete");
   cache.set(key, { at: Date.now(), value: out });

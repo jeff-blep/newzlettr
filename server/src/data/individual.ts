@@ -5,6 +5,7 @@ import { logger } from "../logging.js";
 import { tautulliClient } from "../services.js";
 import { effectiveTimezone, getSection } from "../settings.js";
 import { fetchShares } from "./plexAccess.js";
+import { freshenRefs } from "./freshen.js";
 import { movieRef, platformStat, rows, showRef } from "./stats.js";
 
 const log = logger("individual-stats");
@@ -163,7 +164,7 @@ export async function individualStats(db: DB, ctx: IndividualContext, p: Person,
   const since = now.getTime() - days * 86400_000;
   const [time, home, rows_] = await Promise.all([
     taut.userWatchTime(id, days),
-    taut.homeStats(days, 5, id),
+    taut.homeStats(days, 10, id),
     taut.userHistory(id, new Date(since).toISOString().slice(0, 10)),
   ]);
   // `after` is a whole day; trim to the exact window.
@@ -175,8 +176,8 @@ export async function individualStats(db: DB, ctx: IndividualContext, p: Person,
     plays: sum.plays,
     moviePlays: sum.movies,
     episodePlays: sum.episodes,
-    topMovies: rows(home, "top_movies").map(movieRef).slice(0, 5),
-    topShows: rows(home, "top_tv").map(showRef).slice(0, 5),
+    topMovies: (await freshenRefs(db, rows(home, "top_movies").map(movieRef), "movie", "plays")).slice(0, 5),
+    topShows: (await freshenRefs(db, rows(home, "top_tv").map(showRef), "show", "plays")).slice(0, 5),
     favoritePlatform: rows(home, "top_platforms").map(platformStat)[0] ?? null,
     busiest: sum.busiest,
     topPercent: topPercent(ctx, id),
